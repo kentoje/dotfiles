@@ -68,6 +68,13 @@ class MergeEnvSecretValuesTest(unittest.TestCase):
         )
         self.assertEqual((merged, missing), ({}, names))
 
+    def test_dashboard_registry_token_is_the_gitlab_token(self):
+        merged, pushed, _, _ = stack_setup.merge_env_secret_values(
+            {}, {"GITLAB_TOKEN": "glpat"}, ["GITLAB_TOKEN", "DASHBOARD_MODULES_REGISTRY_TOKEN"]
+        )
+        self.assertEqual(merged, {"GITLAB_TOKEN": "glpat", "DASHBOARD_MODULES_REGISTRY_TOKEN": "glpat"})
+        self.assertEqual(pushed, ["GITLAB_TOKEN", "DASHBOARD_MODULES_REGISTRY_TOKEN"])
+
 
 if __name__ == "__main__":
     unittest.main()

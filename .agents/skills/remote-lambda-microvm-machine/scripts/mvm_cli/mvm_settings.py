@@ -69,6 +69,7 @@ SECRET_ENV_NAMES = [
     "AIRCALL_STAGING_PASSWORD",
     "CI_JOB_TOKEN",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "DASHBOARD_MODULES_REGISTRY_TOKEN",
     "E2E_USER_PASSWORD",
     "GEMFURY_AUTH",
     "GITLAB_TOKEN",
@@ -82,8 +83,12 @@ SECRET_ENV_NAMES = [
 # Secret names read from a differently named laptop env var (machine name -> laptop name).
 # The Claude subscription token (`claude setup-token`) must not be CLAUDE_CODE_OAUTH_TOKEN on the
 # laptop: it would replace the laptop's own Claude login, whose claude.ai connectors it cannot use.
+# dashboard-v4's .npmrc reads the @dashboard GitLab package registry with DASHBOARD_MODULES_REGISTRY_TOKEN
+# (since 2026-11-24, CE-10400); without it `pnpm install` fails with ERR_PNPM_FETCH_401. The GitLab
+# personal token reads that registry too, so the machines get it under that name.
 SECRET_ENV_LAPTOP_NAMES = {
     "CLAUDE_CODE_OAUTH_TOKEN": "MVM_CLAUDE_CODE_OAUTH_TOKEN",
+    "DASHBOARD_MODULES_REGISTRY_TOKEN": "GITLAB_TOKEN",
 }
 
 # Non-secret laptop config baked into the image (zip name -> laptop path). Files that look like
