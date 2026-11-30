@@ -2,9 +2,9 @@
   "lastChangelogVersion": "1.4.0",
   "showHardwareCursor": true,
   "editorPaddingX": 0,
-  "defaultThinkingLevel": "high",
+  "defaultThinkingLevel": "medium",
   "defaultProvider": "llmgateway",
-  "defaultModel": "xai/grok-4-7",
+  "defaultModel": "google-ai-studio/gemini-4-neon",
   "enabledModels": [
     "llmgateway/openai/gpt-6.2-astra",
     "llmgateway/openai/gpt-6.2-sol",
