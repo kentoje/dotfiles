@@ -14,8 +14,8 @@ rex.bind("cmd+shift+d", "pane.split", { direction = "down" })
 rex.bind("cmd+f", "pane.zoom")
 rex.bind("cmd+p", "pane.insert_path")
 rex.bind("cmd+o", "open_screen_url")
--- Keyboard scrolling: scrollback in Neovim (was herdr copy mode on cmd+s).
-rex.bind("cmd+s", "open_scrollback_in_editor")
+-- Copy mode: vim motions over the pane scrollback. Same key as tuios.
+rex.bind("cmd+s", "pane.copy_mode.enter")
 
 -- Tabs
 rex.bind("cmd+t", "client.tab.new")
@@ -79,7 +79,7 @@ rex.bind("ctrl+b>tab", "pane.focus_next")
 rex.bind("ctrl+b>shift+tab", "pane.focus_previous")
 rex.bind("ctrl+b>p", "pane.insert_path")
 rex.bind("ctrl+b>o", "open_screen_url")
-rex.bind("ctrl+b>[", "open_scrollback_in_editor")
+rex.bind("ctrl+b>[", "pane.copy_mode.enter")
 rex.bind("ctrl+b>r", "client.mode.enter", { name = "resize" })
 
 -- Tabs

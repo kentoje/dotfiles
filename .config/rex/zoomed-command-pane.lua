@@ -1,5 +1,5 @@
--- Opens a command in a temporary pane that fills the window, for the pickers
--- and the scrollback view. A split zoomed over the window hides the panes
+-- Opens a command in a temporary pane that fills the window, for the pickers.
+-- A split zoomed over the window hides the panes
 -- under it; a floating layer would not, because Rex's glass style lets them
 -- show through. The pane closes when the command exits, which ends the zoom
 -- and returns focus to the pane it was opened from.
