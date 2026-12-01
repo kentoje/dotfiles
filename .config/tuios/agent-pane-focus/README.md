@@ -1,7 +1,8 @@
 # Instant agent pane switching
 
-The active Cmd+E and Cmd+Shift+E bindings use `tuios-agent-rail --cycle`
-to follow the custom Agents panel's order. This standalone Rust helper is
+The active Cmd+E and Cmd+Shift+E bindings use
+[`tuios-agent-rail --switcher`](https://github.com/kentoje/tuios-agent-rail) to preview
+recent agents and switch on Command release. This standalone Rust helper is
 available for the compatibility script and benchmarks. Install or update it with:
 
 ```sh
