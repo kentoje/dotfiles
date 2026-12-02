@@ -321,13 +321,13 @@ height = "8"
 [[keybindings.command]]
 key = "alt+shift+j"
 type = "shell"
-description = "Preview the next recent agent"
+description = "Open the agent switcher or move forward"
 command = 'TUIOS_BIN=/opt/homebrew/bin/tuios exec "$HOME/.local/bin/tuios-agent-rail" --switcher next'
 
 [[keybindings.command]]
 key = "alt+shift+k"
 type = "shell"
-description = "Preview the previous recent agent"
+description = "Open the agent switcher or move backward"
 command = 'TUIOS_BIN=/opt/homebrew/bin/tuios exec "$HOME/.local/bin/tuios-agent-rail" --switcher prev'
 
 # prefix p: fuzzy file path, typed into the focused pane without a newline.
