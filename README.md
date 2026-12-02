@@ -92,3 +92,10 @@ Run the gossip reporter's regression tests with:
 ```bash
 bun test ./.pi/agent/extensions/agent-gossips/agent-gossips.test.js
 ```
+
+### Pi task titles in TUIOS
+
+The `.pi/agent/extensions/tuios-task-title.ts` extension gives an unnamed Pi session a short name based on its first task prompt.
+The Agents sidebar and Cmd+E use that name as the task in `Project · concrete task`.
+A name set with Pi's `/name` or TUIOS's `set-window --name` takes precedence.
+Run `/reload` in an open Pi pane when it is idle to load the extension and derive a name from the session's first task prompt.
