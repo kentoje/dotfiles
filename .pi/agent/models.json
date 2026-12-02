@@ -170,6 +170,33 @@
           }
         },
         {
+          "id": "aws-bedrock/ergo-1.0:global",
+          "name": "Ergo 1.0 (Global)",
+          "reasoning": true,
+          "input": ["text"],
+          "contextWindow": 1000000,
+          "maxTokens": 131072,
+          "compat": {
+            "supportsReasoningEffort": true,
+            "supportsStrictMode": true
+          },
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max"
+          },
+          "cost": {
+            "input": 1.0,
+            "output": 3.0,
+            "cacheRead": 0.03,
+            "cacheWrite": 1.25
+          }
+        },
+        {
           "id": "anthropic/claude-opus-5-5",
           "name": "Claude Opus 5.5",
           "reasoning": true,
