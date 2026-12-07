@@ -47,6 +47,20 @@ Rebuild env
 $ darwin-rebuild switch --flake <PATH_TO_FLAKE>#<HOSTNAME>
 ```
 
+### SketchyBar on the Mac mini
+
+Use SketchyBar 2.24.1 or later. This release moves animation updates onto the main thread, avoiding the background-thread code path seen in the 2.23.0 display reconfiguration deadlock.
+
+Upgrade the Homebrew formula and restart the nix-darwin launch agent. Keeping the prior Homebrew installation makes rollback possible during verification.
+
+```bash
+brew trust --formula felixkratz/formulae/sketchybar
+HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade felixkratz/formulae/sketchybar
+launchctl kickstart -k "gui/$(id -u)/org.nixos.sketchybar"
+sketchybar --version
+sketchybar --query bar
+```
+
 ### Tmux
 
 Install tmux plugins
