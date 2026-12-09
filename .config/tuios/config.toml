@@ -277,8 +277,7 @@ prefix_settings = ["s", "C"]
 prefix_session_switcher = ["S"]
 # prefix x closes every pane of the workspace, after a dialog. The preset's & too.
 close_workspace = ["x", "&"]
-# prefix X closes the whole session with its panes: a command key below, so
-# the client moves to another session instead of detaching.
+# The prefix X command below closes the current workspace.
 prefix_close_session = []
 # Closing one pane moves off x: prefix alt+x, or x / w in window mode.
 prefix_close_window = ["alt+x"]
@@ -306,16 +305,14 @@ command = "$HOME/.config/tuios/scripts/resize-pane-mode.sh"
 width = "40"
 height = "4"
 
-# prefix X: after a confirmation, close this session and land in the most
-# recently used other one. The built-in prefix_close_session neither asks nor
-# switches: the client detaches.
+# prefix X: preview and close the current workspace, with Vim navigation.
 [[keybindings.command]]
 key = "prefix+X"
 type = "popup"
-description = "Close session, switch to the last one"
-command = "$HOME/.config/tuios/scripts/close-session-and-switch.sh"
+description = "Close current workspace"
+command = "$HOME/.config/tuios/scripts/confirm-close-workspace.sh"
 width = "60"
-height = "8"
+height = "9"
 
 # Hold Cmd to preview and release it to focus the selected agent.
 [[keybindings.command]]

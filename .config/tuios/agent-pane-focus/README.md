@@ -3,8 +3,17 @@
 The active Cmd+E and Cmd+Shift+E bindings use
 [`tuios-agent-rail --switcher`](https://github.com/kentoje/tuios-agent-rail) to preview
 agents in sidebar order. The first press highlights the current agent, and
-releasing Command focuses the highlighted agent. This standalone Rust helper
-is available for the compatibility script and benchmarks. Install or update it with:
+releasing Command focuses the highlighted agent. If a shortcut reports
+`unknown argument: --switcher`, update the agent rail binary:
+
+```sh
+cargo install --locked --force --root "$HOME/.local" \
+  --config net.git-fetch-with-cli=true \
+  --git ssh://git@github.com/kentoje/tuios-agent-rail.git
+```
+
+The standalone `tuios-agent-pane-focus` helper is used by the compatibility
+script and benchmarks. Install or update that helper with:
 
 ```sh
 ~/.config/tuios/scripts/install-agent-pane-focus.sh
