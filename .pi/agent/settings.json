@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.4.0",
+  "lastChangelogVersion": "1.8.0",
   "showHardwareCursor": true,
   "editorPaddingX": 0,
   "defaultThinkingLevel": "medium",
@@ -15,7 +15,10 @@
     "llmgateway/deepinfra/deepseek-v4.1-flash-1017",
     "llmgateway/aws-bedrock/ergo-1.0:global"
   ],
-  "npmCommand": ["npm", "--registry=https://registry.npmjs.org/"],
+  "npmCommand": [
+    "npm",
+    "--registry=https://registry.npmjs.org/"
+  ],
   "packages": [
     "npm:pi-subagents",
     "npm:@juicesharp/rpiv-todo",
@@ -29,7 +32,8 @@
     "git:git@github.com:kentoje/pi-copy-mode.git",
     "npm:@luan.sh/pi-xsettings",
     "npm:@tifan/pi-inline-skills",
-    "npm:@monotykamary/pi-retry@0.11.4"
+    "npm:@monotykamary/pi-retry@0.11.4",
+    "npm:pi-workspace-history"
   ],
   "subagents": {
     "disableBuiltins": true
@@ -94,5 +98,14 @@
         "color": "accent"
       }
     ]
+  },
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"npm:@mrclrchtr/supi-settings\",\"scope\":\"user\"}": "20.0.0",
+    "{\"source\":\"npm:@mrclrchtr/supi-ask-user\",\"scope\":\"user\"}": "20.0.0",
+    "{\"source\":\"npm:@mrclrchtr/supi-web\",\"scope\":\"user\"}": "20.0.0",
+    "{\"source\":\"npm:@mrclrchtr/supi-code-intelligence\",\"scope\":\"user\"}": "20.0.0",
+    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.65.0",
+    "{\"source\":\"npm:pi-open-tui\",\"scope\":\"user\"}": "0.4.9"
   }
 }
