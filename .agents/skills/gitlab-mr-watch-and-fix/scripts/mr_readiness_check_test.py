@@ -6,7 +6,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from mr_readiness_check import evaluate_mr_readiness
+from mr_readiness_check import evaluate_mr_readiness, exit_code_for_verdict
 
 QODO = "service_account_group_8284447_d8d407ec69bdba6023f9557765ec3488"
 SECURITY_GATE_BOT = "group_8284447_bot_5a645b147cafc8992d5950c48114c556"
@@ -27,8 +27,18 @@ def system_note(body: str, minutes: float) -> dict[str, Any]:
     return {"author": {"username": AUTHOR}, "body": body, "created_at": at(minutes), "system": True}
 
 
-def qodo_review(minutes: float) -> dict[str, Any]:
-    return note(QODO, "<h3>Code Review by Qodo</h3>\n<code>🐞 Bugs (0)</code>", minutes)
+def qodo_review(minutes: float, sha: str = HEAD, **extra: Any) -> dict[str, Any]:
+    return note(
+        QODO,
+        "<h3>Code Review by Qodo</h3>\n<code>🐞 Bugs (0)</code>\n"
+        f"<!-- https://gitlab.example/project/-/commit/{sha} -->",
+        minutes,
+        **extra,
+    )
+
+
+def bugbot_status(sha: str = HEAD, status: str = "success") -> dict[str, str]:
+    return {"name": "Cursor Bugbot", "sha": sha, "status": status}
 
 
 def thread(author: str, resolved: bool, minutes: float = 1) -> dict[str, Any]:
@@ -46,6 +56,8 @@ def snapshot(
     notes: list[dict[str, Any]] | None = None,
     discussions: list[dict[str, Any]] | None = None,
     parent_shas: list[str] | None = None,
+    statuses: list[dict[str, str]] | None = None,
+    head_minutes: float = 0,
     **mr_extra: Any,
 ) -> dict[str, Any]:
     return {
@@ -59,6 +71,8 @@ def snapshot(
             **mr_extra,
         },
         "notes": notes if notes is not None else [qodo_review(3)],
+        "head_version": {"head_commit_sha": HEAD, "created_at": at(head_minutes)},
+        "head_commit_statuses": statuses if statuses is not None else [bugbot_status()],
         "discussions": discussions or [],
         "pipeline_jobs": jobs or [],
         "head_pipeline_parent_shas": parent_shas or [],
@@ -188,103 +202,89 @@ class FeedbackRulesTest(unittest.TestCase):
 
 
 class AutomatedReviewRulesTest(unittest.TestCase):
-    def test_green_draft_without_review_asks_for_one(self) -> None:
-        notes = [system_note("marked this merge request as **draft**", 0)]
-        result = evaluate(snapshot(draft=True, notes=notes))
-        self.assertEqual(action_names(result), ["request_automated_review"])
+    def test_clean_draft_is_preserved_even_if_review_never_runs(self) -> None:
+        result = evaluate(snapshot(draft=True, notes=[], statuses=[]))
+        self.assertEqual(result["verdict"], "draft_preserved")
+        self.assertEqual(exit_code_for_verdict(result["verdict"]), 30)
+        self.assertEqual(action_names(result), [])
+        self.assertEqual(result["automated_reviews"], {})
 
-    def test_draft_waits_for_requested_review(self) -> None:
-        notes = [
-            system_note("marked this merge request as **draft**", 0),
-            note(AUTHOR, "/agentic_review", 20),
-        ]
-        result = evaluate(snapshot(draft=True, notes=notes), minutes_now=25)
+    def test_draft_still_checks_the_pipeline_and_threads(self) -> None:
+        result = evaluate(snapshot(draft=True, pipeline_status="failed", discussions=[thread(QODO, False)]))
+        self.assertEqual(action_names(result), ["fix_failed_jobs", "address_threads"])
+
+    def test_ready_waits_for_both_bots_on_the_current_head(self) -> None:
+        result = evaluate(snapshot(notes=[qodo_review(3)], statuses=[]), minutes_now=5)
         self.assertEqual(result["verdict"], "pending")
-        self.assertEqual(result["automated_review"]["state"], "waiting")
+        self.assertEqual(result["automated_reviews"]["bugbot"]["state"], "waiting")
 
-    def test_draft_whose_review_never_came_is_marked_ready(self) -> None:
-        notes = [
-            system_note("marked this merge request as **draft**", 0),
-            note(AUTHOR, "/agentic_review", 20),
-        ]
-        result = evaluate(snapshot(draft=True, notes=notes), minutes_now=40)
-        self.assertEqual(action_names(result), ["mark_ready"])
+    def test_stale_reviews_do_not_count_even_if_the_qodo_note_was_edited(self) -> None:
+        old_sha = "b" * 40
+        result = evaluate(
+            snapshot(notes=[qodo_review(3, old_sha, updated_at=at(9))],
+                     statuses=[bugbot_status(old_sha)], head_minutes=8),
+            minutes_now=10,
+        )
+        self.assertEqual(result["verdict"], "pending")
+        self.assertEqual(len(result["waiting_on"]), 2)
 
-    def test_reviewed_clean_draft_is_marked_ready(self) -> None:
-        notes = [
-            system_note("marked this merge request as **draft**", 0),
-            note(AUTHOR, "/agentic_review", 20),
-            qodo_review(24),
-        ]
-        self.assertEqual(action_names(evaluate(snapshot(draft=True, notes=notes))), ["mark_ready"])
-
-    def test_ready_transition_on_already_reviewed_code_does_not_wait_again(self) -> None:
-        notes = [
-            system_note("marked this merge request as **draft**", 0),
-            note(AUTHOR, "/agentic_review", 20),
-            qodo_review(24),
-            system_note("marked this merge request as **ready**", 26),
-        ]
-        result = evaluate(snapshot(notes=notes), minutes_now=27)
+    def test_qodo_in_place_review_update_can_confirm_the_new_head(self) -> None:
+        result = evaluate(snapshot(notes=[qodo_review(3, updated_at=at(9))], head_minutes=8))
         self.assertEqual(result["verdict"], "ready_for_human_review")
 
-    def test_ready_transition_after_new_commits_waits_for_a_new_review(self) -> None:
+    def test_qodo_summary_and_busy_placeholder_do_not_confirm_a_review(self) -> None:
+        link = f"<!-- https://gitlab.example/project/-/commit/{HEAD} -->"
         notes = [
-            system_note("marked this merge request as **draft**", 0),
-            note(AUTHOR, "/agentic_review", 20),
-            qodo_review(24),
-            system_note("added 1 commit\n\n<ul><li>abc</li></ul>", 25),
-            system_note("marked this merge request as **ready**", 26),
+            note(QODO, f"<h3>PR Summary by Qodo</h3>\n{link}", 3),
+            note(QODO, f"<h3>Qodo is busy working</h3>\n{link}", 4),
+            note(QODO, '<img alt="Remediation recommended">', 5),
         ]
-        self.assertEqual(evaluate(snapshot(notes=notes), minutes_now=27)["verdict"], "pending")
+        result = evaluate(snapshot(notes=notes), minutes_now=6)
+        self.assertEqual(result["automated_reviews"]["qodo"]["state"], "waiting")
 
-    def test_fix_push_after_review_does_not_wait_for_a_re_review(self) -> None:
-        notes = [qodo_review(3), system_note("added 1 commit\n\n<ul><li>fix</li></ul>", 8)]
-        self.assertEqual(evaluate(snapshot(notes=notes), minutes_now=9)["verdict"], "ready_for_human_review")
-
-    def test_non_draft_review_timeout_is_a_warning_not_a_hang(self) -> None:
-        result = evaluate(snapshot(notes=[]), minutes_now=30)
-        self.assertEqual(result["verdict"], "ready_for_human_review")
-        self.assertEqual(result["automated_review"]["state"], "timed_out")
-        self.assertIn("no automated review", result["warnings"][0])
-
-    def test_qodo_findings_posted_as_bare_badges_count_as_its_review(self) -> None:
-        notes = [
-            note(QODO, "<h3>PR Summary by Qodo</h3>", 1),
-            system_note("marked this merge request as **draft**", 2),
-            system_note("marked this merge request as **ready**", 20),
-            note(QODO, '<img alt="Remediation recommended">', 23),
-        ]
-        self.assertEqual(
-            evaluate(snapshot(notes=notes), minutes_now=24)["automated_review"]["state"], "reviewed"
+    def test_qodo_does_not_count_a_head_sha_appearing_only_in_review_history(self) -> None:
+        old_review = qodo_review(3, "b" * 40)
+        old_review["body"] += (
+            "\n<!-- qodo-previous-reviews:start -->\n"
+            + qodo_review(2)["body"]
+            + "\n<!-- qodo-previous-reviews:end -->"
         )
+        result = evaluate(snapshot(notes=[old_review]), minutes_now=6)
+        self.assertEqual(result["automated_reviews"]["qodo"]["state"], "waiting")
 
-    def test_qodo_busy_placeholder_is_not_a_finished_review(self) -> None:
-        notes = [
-            note(AUTHOR, "/agentic_review", 20),
-            note(QODO, "\n<h3>Qodo is busy working</h3>\n\nCheck back in a few minutes.", 21),
-        ]
-        result = evaluate(snapshot(notes=notes), minutes_now=25)
+    def test_bugbot_findings_or_failed_status_alone_do_not_confirm_completion(self) -> None:
+        notes = [qodo_review(3), note("project_1_bot_a", "<!-- BUGBOT_REVIEW -->", 4)]
+        statuses = [bugbot_status(status="failed"), bugbot_status()]
+        result = evaluate(snapshot(notes=notes, statuses=statuses), minutes_now=6)
+        self.assertEqual(result["automated_reviews"]["bugbot"]["state"], "waiting")
+
+    def test_missing_automatic_reviews_request_each_bot_after_grace_period(self) -> None:
+        result = evaluate(snapshot(notes=[], statuses=[]))
+        self.assertEqual(action_names(result), ["request_qodo_review", "request_bugbot_review"])
+        self.assertTrue(all(action["head_sha"] == HEAD for action in result["actions"]))
+
+    def test_automatic_window_restarts_when_a_draft_is_marked_ready(self) -> None:
+        notes = [system_note("marked this merge request as **ready**", 29)]
+        result = evaluate(snapshot(notes=notes, statuses=[]))
         self.assertEqual(result["verdict"], "pending")
-        self.assertEqual(result["automated_review"]["state"], "waiting")
 
-    def test_review_posted_after_the_busy_placeholder_counts(self) -> None:
-        notes = [
-            note(AUTHOR, "/agentic_review", 20),
-            note(QODO, "<h3>Qodo is busy working</h3>", 21),
-            qodo_review(24),
-        ]
-        self.assertEqual(evaluate(snapshot(notes=notes), minutes_now=25)["verdict"], "ready_for_human_review")
+    def test_stale_manual_request_is_not_reused_for_a_new_head(self) -> None:
+        notes = [note(AUTHOR, "/agentic_review", 2), note(AUTHOR, "bugbot run", 2)]
+        result = evaluate(snapshot(notes=notes, statuses=[], head_minutes=8))
+        self.assertEqual(action_names(result), ["request_qodo_review", "request_bugbot_review"])
 
-    def test_badge_only_findings_without_a_summary_count_as_the_review(self) -> None:
-        notes = [
-            system_note("marked this merge request as **draft**", 0),
-            system_note("marked this merge request as **ready**", 20),
-            note(QODO, '<img alt="Remediation recommended">', 23, resolvable=True, resolved=False),
-        ]
-        self.assertEqual(
-            evaluate(snapshot(notes=notes), minutes_now=24)["automated_review"]["state"], "reviewed"
-        )
+    def test_manual_requests_time_out_as_blockers(self) -> None:
+        notes = [note("reviewer.one", "/agentic_review", 16), note("reviewer.one", "bugbot run", 16)]
+        snap = snapshot(notes=notes, statuses=[])
+        self.assertEqual(evaluate(snap, minutes_now=17)["verdict"], "pending")
+        result = evaluate(snap, minutes_now=32)
+        self.assertEqual(action_names(result), ["report_blocker", "report_blocker"])
+        self.assertIn("Qodo", result["actions"][0]["reason"])
+        self.assertIn("Bugbot", result["actions"][1]["reason"])
+
+    def test_waits_for_gitlab_to_publish_the_new_diff_version(self) -> None:
+        snap = {**snapshot(notes=[], statuses=[]), "head_version": None}
+        self.assertEqual(evaluate(snap)["verdict"], "pending")
 
 
 if __name__ == "__main__":

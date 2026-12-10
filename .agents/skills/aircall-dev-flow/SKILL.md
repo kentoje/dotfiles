@@ -2,9 +2,9 @@
 name: aircall-dev-flow
 description: >
   Kento's per-ticket loop, owned end to end: Jira ticket → worktree → implement →
-  verify → commit, push and open a draft MR → drive it to "ready for human review"
+  verify → commit, push and open an MR for review → drive it to "ready for human review"
   (pipeline green, Qodo / Bugbot / reviewer feedback fixed) → report. No approval
-  gate before committing or opening the draft unless the user asks for one; never
+  gate before committing or opening the MR unless the user asks for one; never
   merges or deploys. Use when the user wants to start or continue work on a
   ticket, feature or fix that should end in a GitLab MR, "take this from ticket to
   MR", or runs a task on a remote machine.
@@ -12,13 +12,13 @@ description: >
 
 # Aircall dev flow
 
-You own the task until its MR is ready for human review, then you report.
+You own the task until its MR is ready for human review or the requested draft's checks are complete, then you report.
 The user should not have to steer you between the request and that report.
 Each phase hands off to the skill that already does the work; this file only sequences them.
 
 ## Ownership contract
 
-- Run every phase without asking: committing, pushing, opening a draft MR, fixing checks and bot findings, `/agentic_review`, marking the MR ready.
+- Run every phase without asking, including committing, pushing, opening the MR, and fixing failed checks and review findings.
 - Stop and ask only when:
   - the scope or the ticket's epic is genuinely ambiguous;
   - the user, the dispatch prompt or the repository asks for a review stop ("stop before pushing", "don't open the MR"): then stop after phase 4 and report;
@@ -51,9 +51,10 @@ git worktree list | grep -i <TICKET>
 glab mr list --search <TICKET>
 ```
 
-A hit: continue on that MR's branch, in its worktree (create the worktree from that branch if it is missing), after reading `git status` and the MR's state.
-No hit: create the worktree with the repository's own script or skill when it has one (`scripts/new-worktree.sh` in conversation-center-ext, which also provisions `.env.local`, `PORT`, `node_modules` and `src/graphql-env.d.ts`; run `scripts/setup-worktree.sh <path>` on a worktree made any other way).
-Otherwise `git worktree add` from the up-to-date default branch.
+Confirm the ticket and source branch before reusing an MR from the search results. GitLab searches both title and description, so a result can merely reference the ticket.
+Reuse the matching worktree after checking `git status`. If a matching MR has no worktree, create one from its source branch.
+For new work, use the repository's worktree script or skill when it has one. Otherwise, use `git worktree add` from the up-to-date default branch.
+In conversation-center-ext, `scripts/new-worktree.sh` also provisions `.env.local`, `PORT`, `node_modules` and `src/graphql-env.d.ts`. If you create a conversation-center-ext worktree another way, run that repository's `scripts/setup-worktree.sh <path>`.
 Branches follow `<area>/<TICKET>-<slug>`.
 
 ### 3. Implement
@@ -69,14 +70,14 @@ Branches follow `<area>/<TICKET>-<slug>`.
 - Run every check the repository's `AGENTS.md` requires (dashboard-v4: `pnpm ts:check` after TypeScript changes) and fix every failure on this branch.
 - If a review stop was requested, stop here: report changes, worktree, branch and check results.
 
-### 5. Draft MR
+### 5. Open the MR for review
 
-Commit (repository convention, ticket key), push, and open a **draft** MR with the `gitlab-create-merge-request` skill.
-Open it as soon as there is a coherent implementation worth reviewing: CI starts early, and the MR is the place later fixes land.
+Commit (repository convention, ticket key), push, and use `gitlab-create-merge-request` to open the MR as **ready** so Qodo and Bugbot can run automatically on creation.
+Omit `--draft` unless the user explicitly requests a draft. Keep a draft in that state until the user asks to mark it ready.
 
 ### 6. Drive the MR to ready for human review
 
-Follow the `gitlab-mr-watch-and-fix` skill: it loops `mr_readiness_check.py --wait` inside your turn, fixes failed jobs and findings, requests Qodo with `/agentic_review` (Qodo skips drafts), marks the MR ready once the draft is clean, and waits for the review that triggers.
+As soon as the MR is open, follow `gitlab-mr-watch-and-fix` on that same MR. Run `mr_readiness_check.py --wait` inside your turn and act on its results to handle the pipeline and review feedback. A ready MR requires confirmed Qodo and Bugbot reviews for its latest commit. A checked draft is reported as draft.
 Its final report is your final report.
 Do not report the MR as ready while the check's verdict is anything but `ready_for_human_review`.
 

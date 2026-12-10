@@ -3,13 +3,14 @@
 
 Answers "is this MR ready for human review?" from the GitLab API alone:
 the head pipeline on the current head SHA, failed jobs, unresolved threads,
-unanswered comments, the Security Gate note, and the automated code review
-(Qodo, triggered by marking the MR ready or by an `/agentic_review` comment).
+unanswered comments, the Security Gate note, and head-commit reviews from Qodo
+and Bugbot. Drafts are preserved.
 
 Prints one JSON verdict on stdout. Exit codes:
   0   ready_for_human_review
   10  action_required   (the `actions` list says what to do next)
   20  pending           (CI or the automated review is still running)
+  30  draft_preserved   (the draft's other checks have been handled)
   2   error             (GitLab API or usage error)
 
 `--wait` polls until the verdict is not pending or `--max-wait-seconds` passes,
@@ -31,6 +32,7 @@ from typing import Any
 EXIT_READY_FOR_HUMAN_REVIEW = 0
 EXIT_ACTION_REQUIRED = 10
 EXIT_PENDING = 20
+EXIT_DRAFT_PRESERVED = 30
 EXIT_ERROR = 2
 
 PIPELINE_RUNNING_STATES = {
@@ -45,12 +47,18 @@ PIPELINE_RUNNING_STATES = {
 
 # Bot accounts on gitlab.com: group/project access tokens and service accounts.
 GITLAB_BOT_USERNAME_PATTERN = re.compile(r"^(service_account_|group_\d+_bot_|project_\d+_bot_)")
-QODO_REVIEW_MARKER = "by Qodo"
+QODO_REVIEW_MARKER = "Code Review by Qodo"
+QODO_REVIEW_COMMIT_PATTERN = re.compile(r"<!--\s+https?://[^\s<>]+/commit/([a-f0-9]{40})\s+-->")
+QODO_REVIEW_HISTORY_PATTERN = re.compile(
+    r"<!-- qodo-previous-reviews:start -->.*?<!-- qodo-previous-reviews:end -->", re.DOTALL
+)
+BUGBOT_STATUS_NAMES = {"cursor bugbot", "cursor-bugbot", "cursor-bugbot/review"}
 # Qodo posts this placeholder when a review starts; the real review comes in later notes.
 QODO_BUSY_MARKER = "<h3>Qodo is busy working</h3>"
 # Aircall's Qodo service account (same in every aircall/* project); other accounts are learned from notes.
 KNOWN_QODO_USERNAMES = frozenset({"service_account_group_8284447_d8d407ec69bdba6023f9557765ec3488"})
 AGENTIC_REVIEW_COMMAND_PATTERN = re.compile(r"^\s*/agentic_review\b")
+BUGBOT_REVIEW_COMMAND_PATTERN = re.compile(r"\s*(?:bugbot run|cursor review)\s*$", re.IGNORECASE)
 # GitLab quick actions and bot commands (`/agentic_review`, `/approve`, ...) are commands, not comments to answer.
 QUICK_ACTION_COMMENT_PATTERN = re.compile(r"^\s*/[a-z_]+\b[^\n]*$")
 MARKED_READY_SYSTEM_NOTE = "marked this merge request as **ready**"
@@ -72,7 +80,7 @@ def note_author_username(note: dict[str, Any]) -> str:
 
 
 def find_qodo_usernames(notes: list[dict[str, Any]]) -> set[str]:
-    """Qodo posts findings as bare badges, so its account is known up front or learned from its summary notes."""
+    """Identify accounts that can post Qodo reviews."""
     return set(KNOWN_QODO_USERNAMES) | {
         note_author_username(note)
         for note in notes
@@ -82,38 +90,63 @@ def find_qodo_usernames(notes: list[dict[str, Any]]) -> set[str]:
     }
 
 
-def latest_automated_review_request(mr: dict[str, Any], notes: list[dict[str, Any]]) -> datetime | None:
-    """When the automated code review was last asked for: ready transition, `/agentic_review`, or MR creation.
+def head_review_window(snapshot: dict[str, Any]) -> datetime | None:
+    """Start the automatic review window when GitLab sees the head or marks the MR ready."""
+    head_version = snapshot.get("head_version") or {}
+    if head_version.get("head_commit_sha") != snapshot["mr"].get("sha") or not head_version.get("created_at"):
+        return None
+    review_start_times = [parse_gitlab_time(head_version["created_at"])]
+    review_start_times.extend(
+        parse_gitlab_time(note["created_at"])
+        for note in snapshot["notes"]
+        if note.get("system") and MARKED_READY_SYSTEM_NOTE in (note.get("body") or "")
+    )
+    return max(review_start_times)
 
-    Qodo skips draft MRs: it reviews when an MR is marked ready, when it is created
-    non-draft, and on an `/agentic_review` comment. It does not re-review plain pushes.
-    """
-    request_times: list[datetime] = []
-    has_draft_history = False
+
+def qodo_reviewed_head(notes: list[dict[str, Any]], head_sha: str | None) -> bool:
+    """A completed Qodo review identifies its head in a commit footer on the current review."""
+    qodo_usernames = find_qodo_usernames(notes)
     for note in notes:
         body = note.get("body") or ""
-        if note.get("system"):
-            if "as **draft**" in body or MARKED_READY_SYSTEM_NOTE in body:
-                has_draft_history = True
-            if MARKED_READY_SYSTEM_NOTE in body:
-                request_times.append(parse_gitlab_time(note["created_at"]))
-        elif AGENTIC_REVIEW_COMMAND_PATTERN.match(body):
-            request_times.append(parse_gitlab_time(note["created_at"]))
-    if not mr.get("draft") and not has_draft_history and mr.get("created_at"):
-        request_times.append(parse_gitlab_time(mr["created_at"]))
-    return max(request_times) if request_times else None
+        if (
+            note.get("system")
+            or note_author_username(note) not in qodo_usernames
+            or QODO_REVIEW_MARKER not in body
+            or QODO_BUSY_MARKER in body
+        ):
+            continue
+        current_review = QODO_REVIEW_HISTORY_PATTERN.sub("", body)
+        commit_links = QODO_REVIEW_COMMIT_PATTERN.findall(current_review)
+        if commit_links and commit_links[-1] == head_sha:
+            return True
+    return False
 
 
-def latest_code_change_time(mr: dict[str, Any], notes: list[dict[str, Any]]) -> datetime | None:
-    """When the MR's code last changed: its creation or the newest "added N commit(s)" system note."""
-    times = [
+def bot_review_state(
+    reviewed: bool,
+    notes: list[dict[str, Any]],
+    command: re.Pattern[str],
+    automatic_since: datetime | None,
+    now: datetime,
+    timeout_seconds: int,
+) -> str:
+    """Decide whether a current-head review is complete, due for a manual request, or blocked."""
+    if reviewed:
+        return "reviewed"
+    if automatic_since is None:
+        return "waiting"
+    requests = [
         parse_gitlab_time(note["created_at"])
         for note in notes
-        if note.get("system") and re.match(r"^added \d+ (new )?commits?\b", note.get("body") or "")
+        if not note.get("system") and command.match(note.get("body") or "")
     ]
-    if mr.get("created_at"):
-        times.append(parse_gitlab_time(mr["created_at"]))
-    return max(times) if times else None
+    latest_request = max(requests, default=None)
+    requested_for_head = latest_request is not None and latest_request >= automatic_since
+    since = latest_request if requested_for_head else automatic_since
+    if (now - since).total_seconds() < timeout_seconds:
+        return "waiting"
+    return "timed_out" if requested_for_head else "request_needed"
 
 
 def summarize_unresolved_threads(
@@ -158,6 +191,7 @@ def find_unanswered_human_comments(
         if not note.get("system")
         and note_author_username(note) in drivers
         and not QUICK_ACTION_COMMENT_PATTERN.match(note.get("body") or "")
+        and not BUGBOT_REVIEW_COMMAND_PATTERN.match(note.get("body") or "")
     ]
     last_author_note = max(author_note_times) if author_note_times else None
     unanswered = []
@@ -169,6 +203,7 @@ def find_unanswered_human_comments(
             or username in drivers
             or is_gitlab_bot_username(username)
             or QUICK_ACTION_COMMENT_PATTERN.match(note.get("body") or "")
+            or BUGBOT_REVIEW_COMMAND_PATTERN.match(note.get("body") or "")
         ):
             continue
         created = parse_gitlab_time(note["created_at"])
@@ -197,10 +232,10 @@ def evaluate_mr_readiness(
     now: datetime,
     automated_review_timeout_seconds: int,
 ) -> dict[str, Any]:
-    """Turns one MR snapshot into a verdict: ready_for_human_review, action_required, or pending.
+    """Evaluate CI, bot reviews and feedback for one GitLab MR snapshot.
 
-    `snapshot` holds `mr`, `notes`, `discussions`, `pipeline_jobs` (head pipeline jobs, or None),
-    `head_pipeline_parent_shas` (parents of a merged-results pipeline's commit), `approvals`, and optionally `operator` (the glab user running the check). Pure: no API calls, so the rules are unit tested on fixtures.
+    For ready MRs, `head_version` identifies when GitLab received the current
+    revision and `head_commit_statuses` is ordered most recent first.
     """
     mr = snapshot["mr"]
     notes = snapshot["notes"]
@@ -310,72 +345,44 @@ def evaluate_mr_readiness(
     if mr.get("detailed_merge_status") == "need_rebase":
         warnings.append("target branch moved: a rebase is needed before merge (merge-time concern)")
 
-    # Automated code review (Qodo).
-    qodo_usernames = find_qodo_usernames(notes)
-    review_requested_at = latest_automated_review_request(mr, notes)
-    review_report: dict[str, Any] = {
-        "reviewer": sorted(qodo_usernames) or None,
-        "requested_at": review_requested_at.isoformat() if review_requested_at else None,
-        "reviewed_at": None,
-        "state": None,
-    }
-    reviewed_times = [
-        parse_gitlab_time(note["created_at"])
-        for note in notes
-        if not note.get("system")
-        and note_author_username(note) in qodo_usernames
-        and QODO_BUSY_MARKER not in (note.get("body") or "")
-    ]
-    last_code_change = latest_code_change_time(mr, notes)
-    if review_requested_at is not None:
-        # Reviewed: Qodo posted after the latest request, or it already reviewed the current
-        # commits (a ready transition right after an `/agentic_review` on unchanged code).
-        after_request = [
-            time_
-            for time_ in reviewed_times
-            if time_ >= review_requested_at or (last_code_change is not None and time_ >= last_code_change)
-        ]
-        if after_request:
-            review_report["reviewed_at"] = max(after_request).isoformat()
-            review_report["state"] = "reviewed"
-        elif (now - review_requested_at).total_seconds() < automated_review_timeout_seconds:
-            review_report["state"] = "waiting"
-        else:
-            review_report["state"] = "timed_out"
-    else:
-        review_report["state"] = "not_requested"
-
-    nothing_else_to_do = not actions and not waiting
-    if review_report["state"] == "waiting":
-        waiting.append("automated review (Qodo) requested, not posted yet")
-    elif review_report["state"] == "not_requested" and nothing_else_to_do:
-        actions.append(
-            {
-                "action": "request_automated_review",
-                "reason": "draft MR: Qodo skips drafts; comment `/agentic_review` to request it",
-            }
+    draft = mr.get("draft")
+    reviews: dict[str, dict[str, str]] = {}
+    if not draft:
+        automatic_since = head_review_window(snapshot)
+        bugbot_status = next(
+            (
+                status for status in snapshot.get("head_commit_statuses", [])
+                if status.get("sha") == head_sha
+                and (status.get("name") or "").lower() in BUGBOT_STATUS_NAMES
+            ),
+            {},
         )
-    elif review_report["state"] == "timed_out":
-        if mr.get("draft") and nothing_else_to_do:
-            actions.append(
-                {
-                    "action": "mark_ready",
-                    "reason": "no Qodo review on the draft after the timeout; marking ready triggers it",
-                }
+        for bot, reviewed, command, action in (
+            ("Qodo", qodo_reviewed_head(notes, head_sha),
+             AGENTIC_REVIEW_COMMAND_PATTERN, "request_qodo_review"),
+            ("Bugbot", bugbot_status.get("status") == "success",
+             BUGBOT_REVIEW_COMMAND_PATTERN, "request_bugbot_review"),
+        ):
+            state = bot_review_state(
+                reviewed, notes, command, automatic_since, now, automated_review_timeout_seconds
             )
-        elif not mr.get("draft"):
-            warnings.append(
-                f"no automated review (Qodo) within {automated_review_timeout_seconds}s of the last request"
-            )
-
-    # A draft whose checks and reviews are all done only needs marking ready.
-    if mr.get("draft") and not actions and not waiting:
-        actions.append({"action": "mark_ready", "reason": "checks and automated review are done"})
+            reviews[bot.lower()] = {"state": state}
+            if state == "waiting":
+                waiting.append(f"{bot} review for head {head_sha} is not confirmed yet")
+            elif state == "request_needed":
+                actions.append({"action": action, "head_sha": head_sha})
+            elif state == "timed_out":
+                actions.append({
+                    "action": "report_blocker",
+                    "reason": f"{bot} review for head {head_sha} could not be verified after a manual request",
+                })
 
     if actions:
         verdict = "action_required"
     elif waiting:
         verdict = "pending"
+    elif draft:
+        verdict = "draft_preserved"
     else:
         verdict = "ready_for_human_review"
 
@@ -394,7 +401,7 @@ def evaluate_mr_readiness(
         "pipeline": pipeline_report,
         "pipeline_green": pipeline_green,
         "security_gate": security_gate,
-        "automated_review": review_report,
+        "automated_reviews": reviews,
         "approvals": {
             "required": approvals.get("approvals_required"),
             "left": approvals.get("approvals_left"),
@@ -439,8 +446,17 @@ def fetch_mr_readiness_snapshot(project: str, iid: str) -> dict[str, Any]:
         if pipeline.get("sha") != mr.get("sha"):
             commit = glab_api_json(f"projects/{project}/repository/commits/{pipeline['sha']}")
             head_pipeline_parent_shas = commit.get("parent_ids") or []
+    head_versions = []
+    head_commit_statuses = []
+    if not mr.get("draft") and mr.get("sha"):
+        head_versions = glab_api_json(f"{base}/versions?per_page=1")
+        head_commit_statuses = glab_api_all_pages(
+            f"projects/{project}/repository/commits/{mr['sha']}/statuses?sort=desc"
+        )
     return {
         "mr": mr,
+        "head_version": next(iter(head_versions), None),
+        "head_commit_statuses": head_commit_statuses,
         "head_pipeline_parent_shas": head_pipeline_parent_shas,
         "notes": glab_api_all_pages(f"{base}/notes?sort=asc"),
         "discussions": glab_api_all_pages(f"{base}/discussions"),
@@ -455,6 +471,7 @@ def exit_code_for_verdict(verdict: str) -> int:
         "ready_for_human_review": EXIT_READY_FOR_HUMAN_REVIEW,
         "action_required": EXIT_ACTION_REQUIRED,
         "pending": EXIT_PENDING,
+        "draft_preserved": EXIT_DRAFT_PRESERVED,
     }[verdict]
 
 
@@ -476,11 +493,11 @@ def main() -> int:
         "--automated-review-timeout-seconds",
         type=int,
         default=900,
-        help="How long after a review request to wait for Qodo before giving up (0: do not wait)",
+        help="Seconds to allow automatic reviews and then each manual review request (0: act immediately)",
     )
     args = parser.parse_args()
-    if args.interval_seconds <= 0 or args.max_wait_seconds < 0:
-        parser.error("interval must be positive and max wait non-negative")
+    if args.interval_seconds <= 0 or args.max_wait_seconds < 0 or args.automated_review_timeout_seconds < 0:
+        parser.error("interval must be positive and wait limits non-negative")
 
     deadline = time.monotonic() + args.max_wait_seconds
     consecutive_errors = 0

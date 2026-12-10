@@ -118,7 +118,7 @@ Three agents run on a machine; the user picks one per request, e.g. "/remote-lam
 | `omp` | "using omp" | `~/.omp/agent/config.yml` in the dotfiles (default role: Opus 5.5) | the LLM gateway (`LLM_GATEWAY_KEY`) |
 | `pi` | "using pi" | `~/.pi/agent/settings.json` in the dotfiles | the LLM gateway (`LLM_GATEWAY_KEY`) |
 
-- No agent named: `defaultAgent` in the laptop settings, else `pi`.
+- No agent named: `MVM_DEFAULT_AGENT`, then `defaultAgent` in the laptop settings, then `pi`.
 - Unlisted agents (`codex`) are installed but have no sign-in on the machines.
 - MCP servers on a machine: omp reads `.omp/agent/mcp.json` (a machine-only file; the laptop's omp has its own) and pi reads `machine-config/pi-mcp.json` in this skill (the image links it as `~/.pi/agent/mcp.json`).
   Both list only `aircall-personal-tools`: the laptop's other servers run from macOS paths or need a browser OAuth login per machine.
@@ -171,7 +171,7 @@ Keep any exploration read-only and preserve the user's requested delivery scope.
 
 The dispatch prompt (`--prompt-file`) must:
 
-- Name the flow: "Follow the aircall-dev-flow skill through phase 6 (ready for human review)".
+- Name `aircall-dev-flow` through phase 6. Tell the agent to open the MR as ready and immediately run `gitlab-mr-watch-and-fix` on it. If the user requests a draft, tell the agent to keep it in draft until the user asks to mark it ready.
 - Give the repo, the ticket key and whether it already exists (so it is not created again), the scope and the explicit non-goals.
 - Give the machine's end time, `expiresAt` from `mvm ls --json`: the machine cannot read it, and the readiness loop stops 20 minutes before it.
 - Pass on the user's own constraints verbatim, and nothing stricter.
@@ -180,9 +180,11 @@ The dispatch prompt (`--prompt-file`) must:
 
 ```markdown
 Follow the aircall-dev-flow skill through phase 6 (ready for human review) on this machine.
+Open the MR as ready so configured Qodo and Bugbot reviews can run on creation, then immediately run gitlab-mr-watch-and-fix on it.
+Require both reviews for the latest commit before reporting readiness.
 Repo: ~/Documents/gitlab/aircall/clients/dashboard-v4. Ticket: CI-1234 (already created, do not create another).
 Scope: <what to change>. Non-goals: <what not to touch>.
-The machine ends at 2026-11-02T23:12Z.
+The machine ends at <expiresAt from mvm ls --json>.
 Do not merge or deploy.
 ```
 

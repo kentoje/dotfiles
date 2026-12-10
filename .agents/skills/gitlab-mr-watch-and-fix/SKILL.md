@@ -1,11 +1,11 @@
 ---
 name: gitlab-mr-watch-and-fix
-description: Drive one open GitLab merge request to "ready for human review" - pipeline green on the head commit, Qodo / Bugbot / Security Gate / reviewer feedback fixed or answered, draft marked ready - by looping a blocking readiness check and pushing fixes to the MR's existing branch. Use when asked to watch an MR, monitor or babysit a pipeline, fix review or bot comments, keep an MR green, or as the last phase of aircall-dev-flow.
+description: Drive one open GitLab merge request through CI, Qodo and Bugbot reviews, Security Gate, and reviewer feedback while preserving drafts. Use when asked to watch an MR, monitor or babysit a pipeline, fix review or bot comments, keep an MR green, or as the last phase of aircall-dev-flow.
 ---
 
 # GitLab MR watch and fix
 
-Own one existing MR until it is ready for human review, then report.
+Own one existing MR until it is ready for human review or the draft's checks are complete, then report.
 "Ready for human review" is decided by `scripts/mr_readiness_check.py`, not by judgement.
 
 ## Safety rules
@@ -16,7 +16,8 @@ Own one existing MR until it is ready for human review, then report.
   Merge conflicts are reported as a blocker, with the rebase as the proposed next step.
 - Preserve unrelated changes; stop if the worktree is unexpectedly dirty.
 - Load the repository's `AGENTS.md` and required skills before editing.
-- Committing, pushing fixes, commenting, replying to and resolving threads you fixed, `/agentic_review` and `glab mr update --ready` need no approval.
+- Committing, pushing fixes, requesting bot reviews on ready MRs, and replying to and resolving threads you fixed need no separate approval.
+- Keep drafts in draft. If the user explicitly asks to mark the MR ready, run `glab mr update "$IID" --ready` after the required local checks, then resume monitoring.
 
 ## Monitoring is real only while the loop runs in your turn
 
@@ -39,9 +40,10 @@ python3 ~/.agents/skills/gitlab-mr-watch-and-fix/scripts/mr_readiness_check.py \
 
 | Exit | Verdict | Meaning |
 | --- | --- | --- |
-| 0 | `ready_for_human_review` | Not draft, head pipeline green, no open bot thread, no unanswered comment, Security Gate not failed, automated review done or timed out. |
+| 0 | `ready_for_human_review` | Ready MR with green head pipeline, confirmed Qodo and Bugbot reviews of the head, and no outstanding findings or replies for the agent. |
 | 10 | `action_required` | Do every entry of `actions`, then run the check again. |
-| 20 | `pending` | CI or the automated review is still running (`waiting_on`); run it again. |
+| 20 | `pending` | CI or required review confirmation is still pending (`waiting_on`); run it again. |
+| 30 | `draft_preserved` | Draft checks and existing feedback handled. Report the draft status. |
 | 2 | `error` | GitLab API unreachable after retries; see `error`. |
 
 What it knows, so you do not re-derive it:
@@ -50,10 +52,9 @@ What it knows, so you do not re-derive it:
   Right after a push the old pipeline is still `head_pipeline`: that is `pending`, not green.
 - Failed `allow_failure` jobs do not block; they come back in `warnings`.
   Check whether your change caused them (e.g. a new locale key and `detect-shared-locale-drift`), and fix them if so.
-- Qodo (`Code Review by Qodo`, findings posted as badge-only threads) never reviews a draft.
-  It reviews when an MR is created non-draft, when it is marked ready, and on an `/agentic_review` comment (about 3 to 6 minutes later), but not after plain pushes.
-  Evidence: drafts conversation-center-ext !1368 and !1362 have no Qodo note; dashboard-v4 !4022 got a new review 3 minutes after being marked ready; !3993 got one 6 minutes after `/agentic_review`.
-- Cursor Bugbot (`<!-- BUGBOT_REVIEW -->`) and Greptile findings are threads, covered by the thread rule.
+- Qodo completion requires its code-review note to name the exact head SHA in the commit footer. Bugbot completion requires a successful Cursor Bugbot review status on that SHA. Posted Bugbot and Greptile findings go through the thread rule.
+- The checker allows 15 minutes for automatic reviews on a ready MR. If either review is still unconfirmed, it requests that bot once for the current head and allows another 15 minutes. Missing confirmation after the manual request is a blocker.
+- For a draft, check CI and handle existing feedback. Wait for the user to request marking it ready before requiring bot reviews.
 - Bots are usernames starting with `service_account_`, `group_<n>_bot_` or `project_<n>_bot_`; GitLab's `bot` flag is empty for them.
 
 ## The loop
@@ -68,13 +69,13 @@ What it knows, so you do not re-derive it:
    | `address_threads` | Per thread: inspect the cited code, reproduce, fix with a regression test, push, then reply with the fix commit and validation and resolve. A bot finding you decline: reply with the concrete reason, then resolve. A human question or disagreement: reply, do not resolve. |
    | `reply_to_comments` | Read and answer each comment; fix first when it asks for a change. |
    | `fix_security_gate` | Read the newest Security Gate note and fix what it reports. |
-   | `request_automated_review` | `glab api -X POST "projects/$P/merge_requests/$IID/notes" -f body=/agentic_review` (once per round of changes). |
-   | `mark_ready` | `glab mr update "$IID" --ready`. This also triggers Qodo; the next check waits for it. |
-   | `report_blocker` | Stop the loop and report it (conflicts, blocking manual jobs, canceled pipelines). |
+   | `request_qodo_review` | Verify the MR is still ready on the action's `head_sha`, then run `glab api -X POST "projects/$P/merge_requests/$IID/notes" -f body=/agentic_review`. |
+   | `request_bugbot_review` | Verify the MR is still ready on the action's `head_sha`, then run `glab api -X POST "projects/$P/merge_requests/$IID/notes" -f 'body=bugbot run'`. |
+   | `report_blocker` | Stop the loop and report the blocker, including any bot whose review could not be verified and the head SHA. |
 
 4. After every push, confirm the remote SHA (`git ls-remote origin <branch>`) and go back to step 2.
 5. On exit 20, go back to step 2.
-6. On exit 0, stop and write the final report.
+6. On exit 0 or 30, stop and write the final report with the corresponding status.
 
 Thread replies and resolves:
 
@@ -99,6 +100,6 @@ Feedback priority: security and data loss, then correctness (races, retries, loa
 - MR link, branch, head SHA, draft or ready.
 - Pipeline id, status and link; `allow_failure` failures and whether the change caused them.
 - Local checks run, with results.
-- Automated review state; each finding fixed (commit) or declined (reason).
+- Each bot's review state for the head SHA and each finding fixed (commit) or declined (reason).
 - `approvals.left` and `approved_by`, threads in `awaiting_reviewer`, warnings, and anything unresolved.
 - Never say the MR is ready while the last verdict is not `ready_for_human_review`.

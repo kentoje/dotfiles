@@ -18,9 +18,8 @@ TARGET=$(glab repo view -F json | python3 -c 'import json,sys; print(json.load(s
 
 ## Draft or ready
 
-- **Draft** (`--draft`) is the default inside `aircall-dev-flow`: open it early, then let `gitlab-mr-watch-and-fix` mark it ready.
-  Qodo does not review drafts, so the readiness loop requests its review with `/agentic_review` and marks the MR ready when it is clean.
-- **Ready** (no `--draft`) when the user asks for it, or the work is already fully checked.
+- **Ready** is the default. Omit `--draft` so Qodo and Bugbot can run automatically when the MR opens.
+- **Draft** (`--draft`) only when the user explicitly requests it.
 
 ## Checks before the MR is ready
 
@@ -36,15 +35,7 @@ Do not invent other stand-in checks.
    git log "origin/$TARGET..HEAD" --reverse --format="%s" | head -n 1
    ```
 
-2. Build the description in a file containing REAL line breaks. **Never** put `\n` or `\\n` inside a quoted `-d` argument: the shell passes those characters literally, so GitLab renders them as `\n` instead of Markdown line breaks.
-
-   Use the file tool or a quoted heredoc to create the body, then pass its contents:
-
-   ```bash
-   glab mr create -t "<TITLE>" -d "$(cat /tmp/mr_body.md)" -b "$TARGET" -y
-   ```
-
-   The body file must contain actual Markdown, for example:
+2. Write the description as Markdown in a file with real line breaks. For example:
 
    ```text
    ## Summary
@@ -58,14 +49,15 @@ Do not invent other stand-in checks.
 
    ```bash
    # A. Explicit title and body. Branch must already be pushed.
-   glab mr create -t "<TITLE>" -d "$(cat /tmp/mr_body.md)" -b "$TARGET" -y
+   glab mr create -t "<TITLE>" --description-file /tmp/mr_body.md -b "$TARGET" -y
 
    # B. Derive title and body from commits. Pushes the branch.
    glab mr create --fill --fill-commit-body -b "$TARGET" -y
    ```
 
-   Add `--draft` to either mode for a draft MR.
-   A draft is marked ready later with `glab mr update <MR_ID> --ready`.
+   If the installed CLI lacks `--description-file`, use `-d "$(cat /tmp/mr_body.md)"` in bash or zsh, or `-d (cat /tmp/mr_body.md)` in fish. Pass the file contents with real line breaks.
+   Add `--draft` to either mode only when the user requests a draft.
+   Keep the MR in draft until the user asks to mark it ready with `glab mr update <MR_ID> --ready`.
 
 ## glab flag rules
 
@@ -74,9 +66,6 @@ the installed version may predate a flag that exists upstream.
 
 - **`--fill` with both `-t` and `-d` is a hard error**: `usage of --title and
   --description overrides --fill`. Mode A above drops `--fill` for that reason.
-- **`--description-file` does not exist** in any `glab` version. That is `gh pr
-  create --body-file`. For a long body use `-d` with the file contents, or `-d -`
-  to open an editor (interactive only, so useless to an agent).
 - **`--fill-commit-body` requires `--fill`**: `--fill-commit-body should be used
   with --fill`.
 - **`--template` is mutually exclusive** with `-d`, `--fill`, and
@@ -87,34 +76,15 @@ the installed version may predate a flag that exists upstream.
 
 ## Attaching a screenshot/image (optional)
 
-A local image can't be embedded in an MR description directly - it must first be
-uploaded to the project, which returns ready-to-paste markdown.
+Use `--attach ./screenshot.png` with `glab mr create` or `glab mr update` when the installed CLI advertises it. This experimental flag uploads the file and adds its reference to the description.
 
-1. Upload via the project uploads endpoint. Use **raw `curl --form`**, not
-   `glab api` (`glab api -F file=@path` sends the file *contents* as a string
-   field → HTTP 400, not a multipart upload):
+For an explicit upload, use the target project's uploads endpoint with multipart `--form`:
 
-   ```bash
-   # URL-encode the project path: aircall/foo/bar -> aircall%2Ffoo%2Fbar
-   curl -s --request POST \
-     --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-     --form "file=@/path/to/image.png" \
-     "https://gitlab.com/api/v4/projects/<URL-ENCODED-PROJECT-PATH>/uploads" \
-     -o /tmp/upload.json
-   python3 -c "import json; print(json.load(open('/tmp/upload.json'))['markdown'])"
-   ```
+```bash
+glab api -X POST "projects/<URL-ENCODED-TARGET-PROJECT-PATH>/uploads" --form "file=@./screenshot.png"
+```
 
-   The response `markdown` field looks like `![name](/uploads/<hash>/name.png)`.
-
-2. Put that markdown in the MR description. For a multi-line body, write it to a
-   file and pass its contents to `-d` - there is no `--description-file`:
-
-   ```bash
-   glab mr create -t "<TITLE>" -d "$(cat /tmp/mr_body.md)" -b "$TARGET" -y   # bash/zsh
-   ```
-
-   In fish the substitution is `-d (cat /tmp/mr_body.md)`; simplest is to put the
-   whole invocation in a `.sh` file and run `bash script.sh`.
+Add the returned `markdown` field to the description.
 
 ## Verify the created description
 
@@ -127,8 +97,8 @@ glab mr view <MR_ID> --output json
 The returned `description` must contain real newlines and Markdown markers such as `##` and `-` as separate lines. If it contains literal `\n`, repair it immediately using a body file with real line breaks:
 
 ```bash
-glab mr update <MR_ID> -d "$(cat /tmp/mr_body.md)" -y
+glab mr update <MR_ID> --description-file /tmp/mr_body.md -y
 glab mr view <MR_ID> --output json
 ```
 
-Do not report the MR as ready until this verification passes. `glab mr update` supports `-d`; `--description-file` is not available.
+Use the same `-d` fallback if the installed `glab mr update` lacks `--description-file`. Report the MR after verifying the description.
