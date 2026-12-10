@@ -21,12 +21,17 @@ Read-only: it never comments, pushes, or changes the MR.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
 import time
+import urllib.parse
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 EXIT_READY_FOR_HUMAN_REVIEW = 0
@@ -475,6 +480,53 @@ def exit_code_for_verdict(verdict: str) -> int:
     }[verdict]
 
 
+DEFAULT_LOCK_DIR = Path.home() / ".cache" / "gitlab-mr-watch" / "locks"
+
+
+@contextlib.contextmanager
+def acquire_mr_lock(lock_dir: Path, project: str, iid: str):
+    """Ensure only one watcher (--wait or event-driven) watches a given MR at a time."""
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    decoded = urllib.parse.unquote(project).strip("/")
+    safe_project = re.sub(r"[^a-zA-Z0-9._-]+", "_", decoded)
+    path = lock_dir / f"{safe_project}__mr_{iid}.lock"
+    fd = os.open(str(path), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            holder = ""
+            try:
+                os.lseek(fd, 0, os.SEEK_SET)
+                holder = os.read(fd, 512).decode("utf-8", errors="replace").strip()
+            except OSError:
+                pass
+            raise RuntimeError(
+                f"Another watcher already holds lock {path}" + (f" ({holder})" if holder else "")
+            ) from exc
+        os.ftruncate(fd, 0)
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(
+            fd,
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "mode": "polling",
+                    "project": decoded,
+                    "iid": str(iid),
+                    "started_at": time.time(),
+                }
+            ).encode("utf-8"),
+        )
+        yield path
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        os.close(fd)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check whether a GitLab MR is ready for human review.")
     parser.add_argument(
@@ -495,10 +547,26 @@ def main() -> int:
         default=900,
         help="Seconds to allow automatic reviews and then each manual review request (0: act immediately)",
     )
+    parser.add_argument("--lock-dir", default=str(DEFAULT_LOCK_DIR))
+    parser.add_argument("--no-lock", action="store_true", help="Disable per-MR exclusive lock when using --wait")
     args = parser.parse_args()
     if args.interval_seconds <= 0 or args.max_wait_seconds < 0 or args.automated_review_timeout_seconds < 0:
         parser.error("interval must be positive and wait limits non-negative")
 
+    lock_ctx = (
+        acquire_mr_lock(Path(args.lock_dir), args.project, args.iid)
+        if args.wait and not args.no_lock
+        else contextlib.nullcontext()
+    )
+    try:
+        with lock_ctx:
+            return _run_check_loop(args)
+    except RuntimeError as error:
+        print(json.dumps({"verdict": "error", "error": str(error)}))
+        return EXIT_ERROR
+
+
+def _run_check_loop(args: argparse.Namespace) -> int:
     deadline = time.monotonic() + args.max_wait_seconds
     consecutive_errors = 0
     while True:
