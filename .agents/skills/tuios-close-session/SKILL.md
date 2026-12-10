@@ -1,6 +1,6 @@
 ---
-name: tuios-close-workspace
-description: Remove the entire tuios session containing the calling agent. Use when the user invokes tuios-close-workspace or asks the agent to close or kill its own tuios session.
+name: tuios-close-session
+description: Remove the entire tuios session containing the calling agent. Use when the user invokes tuios-close-session or asks the agent to close or kill its own tuios session.
 ---
 
 # Close your tuios session
