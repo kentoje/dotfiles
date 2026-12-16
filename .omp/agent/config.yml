@@ -1,5 +1,5 @@
 modelRoles:
-  smol: llmgateway/deepinfra/deepseek-v4.1-flash-1017:xhigh
+  smol: llmgateway/deepinfra/deepseek-v4.1-flash-1214:xhigh
   slow: llmgateway/openai/gpt-6.2-sol:xhigh
   plan: llmgateway/openai/gpt-6.2-sol:xhigh
   commit: openai/gpt-6-luna

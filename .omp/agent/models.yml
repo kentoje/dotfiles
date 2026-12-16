@@ -128,8 +128,8 @@ providers:
           cacheRead: 0.5
           cacheWrite: 0
 
-      - id: deepinfra/deepseek-v4.1-flash-1017
-        name: DeepSeek V4.1 Flash 1017
+      - id: deepinfra/deepseek-v4.1-flash-1214
+        name: DeepSeek V4.1 Flash 1214
         reasoning: true
         thinking:
           mode: effort
