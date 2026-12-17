@@ -23,6 +23,7 @@
 /agent/extensions/*
 !/agent/extensions/agent-gossips/
 !/agent/extensions/tuios-task-title.ts
+!/agent/extensions/tuios-working-heartbeat.ts
 !/supi
 
 # The experimental RLM profile, selected by PI_CODING_AGENT_DIR=~/.pi/agent-rlm
