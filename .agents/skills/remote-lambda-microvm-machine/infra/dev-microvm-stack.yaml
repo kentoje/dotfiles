@@ -17,6 +17,10 @@ Parameters:
     Type: String
     Default: us-west-2
     Description: Region of the staging AppSync APIs whose introspection schema the MicroVM downloads.
+  GitlabMrWatchRegion:
+    Type: String
+    Default: us-west-2
+    Description: Region of the gitlab-mr-watch-events SNS topic and per-MR SQS queues.
 
 Resources:
   # Build zips (Dockerfile + rootfs) uploaded by `mvm image build`, and pnpm store snapshots
@@ -161,6 +165,23 @@ Resources:
                 Condition:
                   StringLike:
                     s3:prefix: [pnpm-store/*, ssh-keys/*]
+              # Event-driven GitLab MR watcher (gitlab-mr-watch-events): per-MR SQS queues and SNS subscription.
+              - Effect: Allow
+                Action:
+                  - sqs:CreateQueue
+                  - sqs:TagQueue
+                  - sqs:GetQueueAttributes
+                  - sqs:SetQueueAttributes
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                Resource: !Sub "arn:aws:sqs:${GitlabMrWatchRegion}:${AWS::AccountId}:gitlab-mr-watch-*"
+              - Effect: Allow
+                Action: sns:Subscribe
+                Resource: !Sub "arn:aws:sns:${GitlabMrWatchRegion}:${AWS::AccountId}:gitlab-mr-watcher-events"
+              # sns:SetSubscriptionAttributes does not support topic-ARN resource scoping in IAM.
+              - Effect: Allow
+                Action: sns:SetSubscriptionAttributes
+                Resource: "*"
       Tags:
         - { Key: owner, Value: !Ref OwnerEmail }
         - { Key: purpose, Value: dev-microvm }

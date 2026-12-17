@@ -102,10 +102,11 @@ On the machine:
   agent-browser launches the newest Playwright Chromium through `AGENT_BROWSER_EXECUTABLE_PATH=/opt/mvm/bin/mvm-playwright-chromium`: on its own it misses Playwright's arm64 layout and reports "Chrome not found".
 - Every bash, including `ssh <name>.mvm 'cmd'`, has the secrets (`GITLAB_TOKEN`, `GEMFURY_AUTH`, `LLM_GATEWAY_KEY`, `AIRCALL_STAGING_EMAIL`, `AIRCALL_STAGING_PASSWORD`, ...) from `~/.config/mvm/env.sh`.
   Git and npm read them at runtime: never write a token into `~/.gitconfig`, `~/.npmrc` or a repo.
-- The AWS CLI uses the machine's own role (env secret, logs, the pnpm cache, AppSync schema introspection).
+- The AWS CLI uses the machine's own role (env secret, logs, the pnpm cache, AppSync schema introspection, and `gitlab-mr-watch-events` SNS/SQS).
   Never copy laptop AWS keys onto the machine.
   That includes a repo's `.env.local` copied from the laptop: remove its `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and `AWS_PROFILE` lines on the machine.
   Scripts that export the whole file, such as assets-page's `pnpm graphql:download`, would otherwise call AWS with those laptop keys instead of the role and fail with `ExpiredTokenException` or `AccessDenied`.
+  `GITLAB_MR_WATCH_SNS_TOPIC_ARN` and `GITLAB_MR_WATCH_AWS_REGION` come from `mvm secrets push`; `GITLAB_MR_WATCH_AWS_PROFILE` is intentionally not pushed so `gitlab-mr-watch-events` authenticates through the machine's role.
 - The open files limit is 1048576 (`ulimit -n`): `mvm-hook-server` raises Lambda's default of 1024, under which `pnpm install` failed with EMFILE.
 
 ## Choosing the agent
@@ -171,7 +172,11 @@ Keep any exploration read-only and preserve the user's requested delivery scope.
 
 The dispatch prompt (`--prompt-file`) must:
 
-- Name `aircall-dev-flow` through phase 6. Tell the agent to open the MR as ready and immediately run `gitlab-mr-watch-and-fix` on it. If the user requests a draft, tell the agent to keep it in draft until the user asks to mark it ready.
+- Name `aircall-dev-flow` through phase 6.
+  Tell the agent to open the MR as ready and immediately watch it with:
+  - `gitlab-mr-watch-events` for webhook-enabled projects: `dashboard-extensions/conversation-center-ext`, `clients/assets-page`, and `clients/ask-aircall` (with automatic fallback to polling).
+  - `gitlab-mr-watch-and-fix` for all other repositories.
+  If the user requests a draft, tell the agent to keep it in draft until the user asks to mark it ready.
 - Give the repo, the ticket key and whether it already exists (so it is not created again), the scope and the explicit non-goals.
 - Give the machine's end time, `expiresAt` from `mvm ls --json`: the machine cannot read it, and the readiness loop stops 20 minutes before it.
 - Pass on the user's own constraints verbatim, and nothing stricter.
@@ -180,9 +185,9 @@ The dispatch prompt (`--prompt-file`) must:
 
 ```markdown
 Follow the aircall-dev-flow skill through phase 6 (ready for human review) on this machine.
-Open the MR as ready so configured Qodo and Bugbot reviews can run on creation, then immediately run gitlab-mr-watch-and-fix on it.
+Open the MR as ready so configured Qodo and Bugbot reviews can run on creation, then immediately run <gitlab-mr-watch-events for conversation-center-ext / assets-page / ask-aircall, or gitlab-mr-watch-and-fix for other repos> on it.
 Require both reviews for the latest commit before reporting readiness.
-Repo: ~/Documents/gitlab/aircall/clients/dashboard-v4. Ticket: CI-1234 (already created, do not create another).
+Repo: ~/Documents/gitlab/aircall/<group>/<repo>. Ticket: CI-1234 (already created, do not create another).
 Scope: <what to change>. Non-goals: <what not to touch>.
 The machine ends at <expiresAt from mvm ls --json>.
 Do not merge or deploy.

@@ -77,7 +77,13 @@ Omit `--draft` unless the user explicitly requests a draft. Keep a draft in that
 
 ### 6. Drive the MR to ready for human review
 
-As soon as the MR is open, follow `gitlab-mr-watch-and-fix` on that same MR. Run `mr_readiness_check.py --wait` inside your turn and act on its results to handle the pipeline and review feedback. A ready MR requires confirmed Qodo and Bugbot reviews for its latest commit. A checked draft is reported as draft.
+As soon as the MR is open, watch that same MR inside your turn and act on its results to handle the pipeline and review feedback:
+
+- For webhook-enabled projects (`dashboard-extensions/conversation-center-ext`, `clients/assets-page`, `clients/ask-aircall`), follow `gitlab-mr-watch-events` (`mr_watch_events.py`, which automatically falls back to polling if needed).
+- For all other repositories, follow `gitlab-mr-watch-and-fix` (`mr_readiness_check.py --wait`).
+
+A ready MR requires confirmed Qodo and Bugbot reviews for its latest commit.
+A checked draft is reported as draft.
 Its final report is your final report.
 Do not report the MR as ready while the check's verdict is anything but `ready_for_human_review`.
 

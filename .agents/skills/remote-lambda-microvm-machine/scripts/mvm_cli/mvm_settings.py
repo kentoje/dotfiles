@@ -64,6 +64,8 @@ INGRESS_CONNECTORS = [f"{AWS_CONNECTOR_PREFIX}:HTTP_INGRESS", f"{AWS_CONNECTOR_P
 EGRESS_CONNECTORS = [f"{AWS_CONNECTOR_PREFIX}:INTERNET_EGRESS"]
 
 # Env vars copied by `mvm secrets push` into the MicroVM env secret (same set boxd injects).
+# GITLAB_MR_WATCH_AWS_PROFILE is intentionally excluded: machines authenticate with their IAM
+# execution role rather than a laptop AWS CLI profile.
 SECRET_ENV_NAMES = [
     "AIRCALL_STAGING_EMAIL",
     "AIRCALL_STAGING_PASSWORD",
@@ -72,6 +74,8 @@ SECRET_ENV_NAMES = [
     "DASHBOARD_MODULES_REGISTRY_TOKEN",
     "E2E_USER_PASSWORD",
     "GEMFURY_AUTH",
+    "GITLAB_MR_WATCH_AWS_REGION",
+    "GITLAB_MR_WATCH_SNS_TOPIC_ARN",
     "GITLAB_TOKEN",
     "JIRA_API_TOKEN",
     "JIRA_EMAIL",
