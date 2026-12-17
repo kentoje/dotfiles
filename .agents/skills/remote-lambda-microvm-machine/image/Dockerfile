@@ -18,23 +18,23 @@ ARG GLAB_VERSION=1.122.0
 ARG AGENT_BROWSER_VERSION=0.39.0
 ARG NODE_VERSION=24.22.2
 ARG BUN_VERSION=1.4.3
-ARG PI_VERSION=1.5.2
+ARG PI_VERSION=1.10.0
 ARG PORTLESS_VERSION=0.15.7
 ARG CCSTATUSLINE_VERSION=2.2.33
 ARG OMP_VERSION=18.22.2
 ARG HERDR_VERSION=0.9.5
 # The laptop's `aws-<name>` tuios window runs this client over ssh (`tuios attach main`): no version link to the laptop's tuios.
 ARG TUIOS_VERSION=0.13.3
-ARG CODEX_VERSION=0.162.1
+ARG CODEX_VERSION=0.178.0
 # Claude Code auto-updates on running machines; pinning keeps that download out of every new machine.
-ARG CLAUDE_CODE_VERSION=2.1.327
+ARG CLAUDE_CODE_VERSION=2.1.351
 ARG JIRA_CLI_VERSION=1.7.0
 ARG NVIM_VERSION=0.12.6
 ARG LAZYGIT_VERSION=0.66.1
 ARG YAZI_VERSION=26.9.1
 ARG TREE_SITTER_VERSION=0.27.1
 # conversation-center-ext's @playwright/test; its Chromium is pre-downloaded below.
-ARG PLAYWRIGHT_VERSION=1.50.1
+ARG PLAYWRIGHT_VERSION=1.65.2
 
 # --- System packages ---------------------------------------------------------------------------
 # libnss-myhostname + nsswitch: Lambda mounts an empty, read-only /etc/hosts, so the machine's own
