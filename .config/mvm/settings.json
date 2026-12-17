@@ -21,6 +21,7 @@
     "dashboard-extensions/team-extension",
     "dashboard-extensions/user-extension",
     "dashboard-extensions/voice-virtual-agent-extension",
+    "clients/ask-aircall",
     "clients/assets-page",
     "clients/dashboard-extension-boilerplate",
     "clients/dashboard-modules",
@@ -30,6 +31,6 @@
   ],
   "awsAuthentication": {
     "kind": "profile",
-    "profile": "ConversationInteAdmin-886862221201"
+    "profile": "dev-workflows-dispatcher"
   }
 }
