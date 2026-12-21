@@ -187,7 +187,7 @@ enabled = false
 #   Cmd+Shift+d    prefix "        split_horizontal      prefix_split_horizontal
 #   Cmd+f          prefix z        zoom                  prefix_fullscreen
 #   Cmd+s          prefix [ 0      copy mode             prefix_selection
-#   Cmd+g          prefix j        goto                  choose_tree
+#   Cmd+g          prefix j        goto                  Orchestrator map
 #   Cmd+Shift+g    direct          -                     prefix_inbox
 #   Cmd+i          direct          -                     prefix_review
 #   Cmd+Shift+i    direct          -                     lazygit scratch (command key)
@@ -220,9 +220,6 @@ prev_session = ["super+k"]
 next_session = ["super+j"]
 rename_workspace = ["super+r"]
 rename_session = ["super+shift+r"]
-# Cmd+g: herdr goto, every pane of every session. Ghostty forwards Cmd+g as
-# prefix j (see prefix_mode); super+g covers a Ghostty without that forward.
-choose_tree = ["super+g"]
 # Cmd+Shift+g: the agent Inbox, as Cmd+a and prefix k / i.
 prefix_inbox = ["super+shift+g"]
 # Cmd+i: review (inspect) the focused pane's changes and send the agent notes. prefix v too.
@@ -253,8 +250,8 @@ list_down = ["down", "ctrl+n", "j", "ctrl+j"]
 list_up = ["up", "ctrl+p", "k", "ctrl+k"]
 
 [keybindings.prefix_mode]
-# Cmd+g (prefix j): herdr goto. The preset's f and / still work.
-choose_tree = ["j", "f", "/"]
+# Find a pane in any session. Ghostty reserves prefix j for Orchestrator.
+choose_tree = ["f", "/"]
 prefix_workspace_switcher = ["w"]
 prefix_jump_notif = ["J"]
 # Cmd+a (prefix k): the agent Inbox.
@@ -283,6 +280,20 @@ prefix_close_session = []
 prefix_close_window = ["alt+x"]
 # prefix r is the resize mode command key below.
 reload_config = []
+
+# Cmd+g via Ghostty's prefix j, or directly over the Kitty keyboard protocol.
+# Cmd+g hides or restores the live map. Press q in the map to quit.
+[[keybindings.command]]
+key = "prefix+j"
+type = "shell"
+description = "Orchestrator map"
+command = 'TUIOS_BIN=/opt/homebrew/bin/tuios exec "$HOME/.config/tuios/scripts/orchestrator-toggle.py"'
+
+[[keybindings.command]]
+key = "super+g"
+type = "shell"
+description = "Orchestrator map (direct)"
+command = 'TUIOS_BIN=/opt/homebrew/bin/tuios exec "$HOME/.config/tuios/scripts/orchestrator-toggle.py"'
 
 # Cmd+Shift+i: lazygit in a floating scratch terminal over the layout, next to
 # Cmd+i review. The key shows and hides it; lazygit keeps running while hidden.
