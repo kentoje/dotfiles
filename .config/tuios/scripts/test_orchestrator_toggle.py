@@ -3,6 +3,7 @@ import importlib.util
 import os
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -47,6 +48,16 @@ class RoutingTest(unittest.TestCase):
             self.active = args[-1]
         else:
             self.fail(cmd)
+
+    def test_focus_resolves_the_full_size_scratch_definition(self):
+        path = Path(__file__).parents[1] / "config.toml"
+        commands = tomllib.loads(path.read_text())["keybindings"]["command"]
+        spec, = [c for c in commands if c.get("name") == toggle.KEY]
+        self.assertEqual((spec["type"], spec["width"], spec["height"]), ("scratch", "100%", "100%"))
+        for key in ("prefix+j", "super+g"):
+            binding, = [c for c in commands if c["key"] == key]
+            self.assertEqual(binding["type"], "shell")
+            self.assertIn("orchestrator-toggle.py", binding["command"])
 
     def test_hidden_map_survives_loss_of_route_and_returns_to_caller(self):
         route = toggle.toggle({})

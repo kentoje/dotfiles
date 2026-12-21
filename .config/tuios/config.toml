@@ -285,6 +285,7 @@ reload_config = []
 # Cmd+g hides or restores the live map. Press q in the map to quit.
 [[keybindings.command]]
 key = "prefix+j"
+name = "toggle-orchestrator"
 type = "shell"
 description = "Orchestrator map"
 command = 'TUIOS_BIN=/opt/homebrew/bin/tuios exec "$HOME/.config/tuios/scripts/orchestrator-toggle.py"'
@@ -294,6 +295,17 @@ key = "super+g"
 type = "shell"
 description = "Orchestrator map (direct)"
 command = 'TUIOS_BIN=/opt/homebrew/bin/tuios exec "$HOME/.config/tuios/scripts/orchestrator-toggle.py"'
+
+# TUIOS looks up a scratch command by name on every focus and resize.
+# Reserve an unused chord for geometry only. Only the shared launcher starts the map.
+[[keybindings.command]]
+key = "prefix+f24"
+name = "orchestrator-map"
+type = "scratch"
+description = "Orchestrator map"
+command = "true"
+width = "100%"
+height = "100%"
 
 # Cmd+Shift+i: lazygit in a floating scratch terminal over the layout, next to
 # Cmd+i review. The key shows and hides it; lazygit keeps running while hidden.

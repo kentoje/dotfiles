@@ -69,7 +69,7 @@ def toggle(previous):
     if not window:
         window = tui("call", "popup", json.dumps({
             "session": current, "scratch": True, "scratch_name": KEY,
-            "name": NAME, "command": [str(LAUNCHER)], "width": "98%", "height": "98%",
+            "name": NAME, "command": [str(LAUNCHER)], "width": "100%", "height": "100%",
         }))["window_id"]
     else:
         if current != name:
