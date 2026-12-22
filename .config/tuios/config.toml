@@ -153,16 +153,14 @@ nvim_navigation = true
 motion = "none"
 
 [appearance.sidebar]
-# The default rail minus the files section (oil and yazi do files better) and
-# the terminals section (Cmd+g reaches every pane).
-sections = "sessions:60,custom:40"
+# Unified custom sidebar rendering both Sessions (Local + Remote spaces + [hosts])
+# and Agents in one client-scoped section (zero flicker on session switch).
+sections = "custom:100"
 
 [appearance.sidebar.custom]
-# Two rows per agent, with a pink gutter mark on the client's focused agent pane.
-# The interval also catches states suppressed by TuiOS's notification events.
-title = "Agents"
-command = '/Users/kento/.local/bin/tuios-agent-rail'
-refresh = "1s"
+title = "Workspace"
+command = 'TUIOS_BIN=/opt/homebrew/bin/tuios /Users/kento/.local/bin/tuios-agent-rail --with-sessions'
+refresh = "10s"
 
 [spotlight]
 enabled = false
@@ -379,8 +377,11 @@ command = '''printf 'New worktree branch: '; read -r branch; [ -n "$branch" ] ||
 width = "60%"
 height = "30%"
 
-[hosts.omarchy]
-addr = "omarchy.ts"
-
 [notifications.agent]
 notify = false
+
+[agents]
+silent_after = "30m"
+
+[notifications]
+level = "warning"
