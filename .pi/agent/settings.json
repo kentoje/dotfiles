@@ -6,14 +6,10 @@
   "defaultProvider": "llmgateway",
   "defaultModel": "google-ai-studio/gemini-4-neon",
   "enabledModels": [
-    "llmgateway/openai/gpt-6.2-astra",
-    "llmgateway/openai/gpt-6.2-sol",
-    "llmgateway/openai/gpt-6.1-terra",
-    "llmgateway/anthropic/claude-opus-5-5",
+    "llmgateway/openai/gpt-6.3-astra",
     "llmgateway/xai/grok-4-7",
     "llmgateway/google-ai-studio/gemini-4-neon",
-    "llmgateway/deepinfra/deepseek-v4.1-flash-1214",
-    "llmgateway/aws-bedrock/ergo-1.0:global"
+    "llmgateway/deepinfra/deepseek-v4.1-flash-1214"
   ],
   "npmCommand": [
     "npm",
