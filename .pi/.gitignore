@@ -8,6 +8,7 @@
 !/agent/
 /agent/*
 !/agent/settings.json
+!/agent/open-tui.json
 # Personal instructions live in AGENTS.md, deliberately NOT SYSTEM.md: pi *replaces*
 # its whole default system prompt with SYSTEM.md, so a preferences file there silently
 # drops every tool-usage instruction pi ships with. AGENTS.md layers instead.
