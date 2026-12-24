@@ -69,7 +69,6 @@ __pycache__/
 .omp/cache/
 .omp/agent/custom-session-files/
 .omp/*/cache/
-.pi-subagents/
 .claude/hooks/context-mode-cache-heal.mjs
 
 # Pi custom harness credentials are symlinked locally and must never be committed.

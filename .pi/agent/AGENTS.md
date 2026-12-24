@@ -33,36 +33,6 @@ Project instructions win where they disagree.
   Prefer bare identifiers over regex; FFF matches single lines, so multi-token patterns return
   nothing.
 
-## Delegating to roles
-
-Custom roles live in `~/.agents/roles/` and are reachable through the `subagent` tool.
-The tool's own description does not name them, so this is the roster:
-
-| Role              | Use it for                                                                        |
-| ----------------- | --------------------------------------------------------------------------------- |
-| `scout`           | Where does X live, what exists, what calls this. Reports locations, not opinions. |
-| `architect`       | How a change should be shaped. Also diagnosis of hard bugs. Writes nothing.       |
-| `builder`         | Executing an already-agreed plan. The only role that writes.                      |
-| `code-reviewer`   | Diff correctness and structural quality.                                          |
-| `ui-reviewer`     | Opening the real UI and checking the render against what was asked for.           |
-| `motion-reviewer` | How the interface moves: easing, timing, interruption, physicality.               |
-
-`{ action: "list" }` returns the authoritative current set, so prefer it over this table
-when the two disagree.
-
-Worth considering, not required:
-
-- A child gets a fresh context window, so a fan-out over many files whose contents will
-  not be reused afterwards is much cheaper in `scout` than inline here.
-- An independent read is more useful than a self-review: `code-reviewer` on a diff,
-  `ui-reviewer` or `motion-reviewer` on a render.
-- `architect` is the one to ask when the shape of a change, or the cause of a stubborn
-  bug, deserves a fresh and more expensive opinion.
-- Every role except `builder` is read-only by construction, so delegating a look costs
-  nothing but tokens. Keep a single writer per working tree.
-- `ui-reviewer` and `motion-reviewer` need a browser and a dev server, so they cannot run
-  in a sandbox.
-
 ## Code
 
 - When making technical decisions, do not give much weight to development cost.

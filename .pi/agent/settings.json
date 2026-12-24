@@ -16,7 +16,6 @@
     "--registry=https://registry.npmjs.org/"
   ],
   "packages": [
-    "npm:pi-subagents",
     "npm:@juicesharp/rpiv-todo",
     "npm:@ff-labs/pi-fff",
     "npm:@mrclrchtr/supi-settings",
@@ -31,9 +30,6 @@
     "npm:@monotykamary/pi-retry@0.11.4",
     "npm:pi-workspace-history"
   ],
-  "subagents": {
-    "disableBuiltins": true
-  },
   "piRetry": {
     "baseDelayMs": 5000,
     "maxDelayMs": 60000,
@@ -76,7 +72,6 @@
         "thinking",
         "git",
         "queue",
-        "custom:subagents",
         "token_in",
         "token_out",
         "cost",
@@ -85,18 +80,9 @@
       ],
       "right": []
     },
-    "customItems": [
-      {
-        "id": "subagents",
-        "statusKey": "subagent-slash",
-        "position": "left",
-        "prefix": "subagents",
-        "color": "accent"
-      }
-    ]
+    "customItems": []
   },
   "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
     "{\"source\":\"npm:@mrclrchtr/supi-settings\",\"scope\":\"user\"}": "20.0.0",
     "{\"source\":\"npm:@mrclrchtr/supi-ask-user\",\"scope\":\"user\"}": "20.0.0",
     "{\"source\":\"npm:@mrclrchtr/supi-web\",\"scope\":\"user\"}": "20.0.0",
