@@ -28,7 +28,7 @@ A watcher cannot consume events belonging to another MR.
 Follow every safety rule, action rule, budget, and final-report requirement from `~/.agents/skills/gitlab-mr-watch-and-fix/SKILL.md`:
 
 - Preserve drafts; never mark an MR ready unless the user explicitly asks.
-- Never merge, deploy, force-push, rebase, or rewrite history unless the user explicitly asks.
+- Never merge or deploy unless the user explicitly asks; rebasing the MR's own source branch onto `origin/<target_branch>` and pushing with `--force-with-lease` is allowed to resolve merge conflicts (`rebase_branch`).
 - Verify the current `head_sha` before acting on CI failures, bot review requests, or threads.
 - Keep the loop running in the foreground inside your turn; never end a turn claiming monitoring is still running.
 - Only one watcher (event-driven or polling) can hold the per-MR lock (`~/.cache/gitlab-mr-watch/locks/`) at a time.
@@ -46,7 +46,9 @@ python3 ~/.agents/skills/gitlab-mr-watch-events/scripts/mr_watch_events.py \
 - At startup, the script runs `~/.agents/skills/gitlab-mr-watch-and-fix/scripts/mr_readiness_check.py` once without `--wait`.
 - If the verdict is `pending`, it subscribes the per-MR SQS queue and waits for webhook events or the next timed recheck.
 - On every wake-up, it drains duplicate/burst events by `event_uuid` and re-runs `mr_readiness_check.py` without `--wait` against the live GitLab head SHA.
-- Exit codes and JSON verdict schema match `mr_readiness_check.py` (`0` ready, `10` action_required, `20` pending, `30` draft_preserved, `2` error), with an added `watcher` object summarizing mode, events received, timed rechecks, and fallback state.
+- Exit codes and JSON verdict schema match `mr_readiness_check.py` (`0` ready / `merged` / `closed`, `10` action_required, `20` pending, `30` draft_preserved, `2` error), with an added `watcher` object summarizing mode, events received, timed rechecks, and fallback state.
+- Bugbot commit-status gating is opt-in (`--require-bugbot`); by default, the watcher waits on CI + Qodo and still enforces any posted Bugbot threads without stalling for 15 minutes or posting `bugbot run` when Bugbot does not run.
+- On `Merge Request Hook:merge` (or `close`), the watcher wakes immediately, sees `verdict: "merged"` (or `"closed"`), and exits `0`.
 
 ## Webhook signals and timed rechecks
 

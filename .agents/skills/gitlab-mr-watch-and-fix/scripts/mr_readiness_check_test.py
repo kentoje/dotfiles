@@ -80,8 +80,19 @@ def snapshot(
     }
 
 
-def evaluate(snap: dict[str, Any], minutes_now: float = 30, review_timeout: int = 900) -> dict[str, Any]:
-    return evaluate_mr_readiness(snap, T0 + timedelta(minutes=minutes_now), review_timeout)
+def evaluate(
+    snap: dict[str, Any],
+    minutes_now: float = 30,
+    review_timeout: int = 900,
+    *,
+    require_bugbot: bool = False,
+) -> dict[str, Any]:
+    return evaluate_mr_readiness(
+        snap,
+        T0 + timedelta(minutes=minutes_now),
+        review_timeout,
+        require_bugbot=require_bugbot,
+    )
 
 
 def action_names(result: dict[str, Any]) -> list[str]:
@@ -195,10 +206,10 @@ class FeedbackRulesTest(unittest.TestCase):
         answered["notes"].append(note(AUTHOR, "Fixed in abc", 5, resolvable=True, resolved=False))
         self.assertEqual(action_names(evaluate(snapshot(discussions=[answered]))), ["address_threads"])
 
-    def test_conflicts_are_reported_not_rebased(self) -> None:
+    def test_conflicts_trigger_rebase_branch(self) -> None:
         result = evaluate(snapshot(has_conflicts=True))
-        self.assertEqual(action_names(result), ["report_blocker"])
-        self.assertIn("ask the user", result["actions"][0]["reason"])
+        self.assertEqual(action_names(result), ["rebase_branch"])
+        self.assertIn("--force-with-lease", result["actions"][0]["reason"])
 
 
 class AutomatedReviewRulesTest(unittest.TestCase):
@@ -213,8 +224,8 @@ class AutomatedReviewRulesTest(unittest.TestCase):
         result = evaluate(snapshot(draft=True, pipeline_status="failed", discussions=[thread(QODO, False)]))
         self.assertEqual(action_names(result), ["fix_failed_jobs", "address_threads"])
 
-    def test_ready_waits_for_both_bots_on_the_current_head(self) -> None:
-        result = evaluate(snapshot(notes=[qodo_review(3)], statuses=[]), minutes_now=5)
+    def test_ready_waits_for_both_bots_on_the_current_head_when_bugbot_required(self) -> None:
+        result = evaluate(snapshot(notes=[qodo_review(3)], statuses=[]), minutes_now=5, require_bugbot=True)
         self.assertEqual(result["verdict"], "pending")
         self.assertEqual(result["automated_reviews"]["bugbot"]["state"], "waiting")
 
@@ -224,6 +235,7 @@ class AutomatedReviewRulesTest(unittest.TestCase):
             snapshot(notes=[qodo_review(3, old_sha, updated_at=at(9))],
                      statuses=[bugbot_status(old_sha)], head_minutes=8),
             minutes_now=10,
+            require_bugbot=True,
         )
         self.assertEqual(result["verdict"], "pending")
         self.assertEqual(len(result["waiting_on"]), 2)
@@ -255,11 +267,11 @@ class AutomatedReviewRulesTest(unittest.TestCase):
     def test_bugbot_findings_or_failed_status_alone_do_not_confirm_completion(self) -> None:
         notes = [qodo_review(3), note("project_1_bot_a", "<!-- BUGBOT_REVIEW -->", 4)]
         statuses = [bugbot_status(status="failed"), bugbot_status()]
-        result = evaluate(snapshot(notes=notes, statuses=statuses), minutes_now=6)
+        result = evaluate(snapshot(notes=notes, statuses=statuses), minutes_now=6, require_bugbot=True)
         self.assertEqual(result["automated_reviews"]["bugbot"]["state"], "waiting")
 
     def test_missing_automatic_reviews_request_each_bot_after_grace_period(self) -> None:
-        result = evaluate(snapshot(notes=[], statuses=[]))
+        result = evaluate(snapshot(notes=[], statuses=[]), require_bugbot=True)
         self.assertEqual(action_names(result), ["request_qodo_review", "request_bugbot_review"])
         self.assertTrue(all(action["head_sha"] == HEAD for action in result["actions"]))
 
@@ -270,14 +282,14 @@ class AutomatedReviewRulesTest(unittest.TestCase):
 
     def test_stale_manual_request_is_not_reused_for_a_new_head(self) -> None:
         notes = [note(AUTHOR, "/agentic_review", 2), note(AUTHOR, "bugbot run", 2)]
-        result = evaluate(snapshot(notes=notes, statuses=[], head_minutes=8))
+        result = evaluate(snapshot(notes=notes, statuses=[], head_minutes=8), require_bugbot=True)
         self.assertEqual(action_names(result), ["request_qodo_review", "request_bugbot_review"])
 
     def test_manual_requests_time_out_as_blockers(self) -> None:
         notes = [note("reviewer.one", "/agentic_review", 16), note("reviewer.one", "bugbot run", 16)]
         snap = snapshot(notes=notes, statuses=[])
-        self.assertEqual(evaluate(snap, minutes_now=17)["verdict"], "pending")
-        result = evaluate(snap, minutes_now=32)
+        self.assertEqual(evaluate(snap, minutes_now=17, require_bugbot=True)["verdict"], "pending")
+        result = evaluate(snap, minutes_now=32, require_bugbot=True)
         self.assertEqual(action_names(result), ["report_blocker", "report_blocker"])
         self.assertIn("Qodo", result["actions"][0]["reason"])
         self.assertIn("Bugbot", result["actions"][1]["reason"])
@@ -285,6 +297,25 @@ class AutomatedReviewRulesTest(unittest.TestCase):
     def test_waits_for_gitlab_to_publish_the_new_diff_version(self) -> None:
         snap = {**snapshot(notes=[], statuses=[]), "head_version": None}
         self.assertEqual(evaluate(snap)["verdict"], "pending")
+
+    def test_default_skips_missing_bugbot_status_but_still_requires_qodo(self) -> None:
+        snap = snapshot(statuses=[])
+        result = evaluate(snap)
+        self.assertEqual(result["verdict"], "ready_for_human_review")
+        self.assertNotIn("bugbot", result["automated_reviews"])
+        no_qodo = snapshot(notes=[], statuses=[])
+        result_no_qodo = evaluate(no_qodo)
+        self.assertEqual(action_names(result_no_qodo), ["request_qodo_review"])
+
+    def test_merged_and_closed_mrs_exit_immediately(self) -> None:
+        for state in ("merged", "closed"):
+            snap = snapshot(notes=[], statuses=[], pipeline_status="running")
+            snap["mr"]["state"] = state
+            result = evaluate(snap)
+            self.assertEqual(result["verdict"], state)
+            self.assertEqual(exit_code_for_verdict(result["verdict"]), 0)
+            self.assertEqual(result["actions"], [])
+            self.assertEqual(result["waiting_on"], [])
 
 
 if __name__ == "__main__":

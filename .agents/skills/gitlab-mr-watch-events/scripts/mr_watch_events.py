@@ -104,6 +104,8 @@ def run_shared_checker(
     project: str,
     iid: str,
     automated_review_timeout_seconds: int,
+    *,
+    require_bugbot: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """Run mr_readiness_check.py without --wait and parse its JSON verdict."""
     cmd = [
@@ -116,6 +118,8 @@ def run_shared_checker(
         "--automated-review-timeout-seconds",
         str(automated_review_timeout_seconds),
     ]
+    if require_bugbot:
+        cmd.append("--require-bugbot")
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
     stdout = (proc.stdout or "").strip()
     if not stdout:
@@ -402,8 +406,13 @@ def _watch_loop(args: argparse.Namespace, project_path: str, checker_path: Path)
     last_wake_reason = "startup"
 
     # 1. Always run the shared readiness checker once at startup.
+    require_bugbot = bool(getattr(args, "require_bugbot", False) and not getattr(args, "no_bugbot", False))
     code, result = run_shared_checker(
-        checker_path, project_path, args.iid, args.automated_review_timeout_seconds
+        checker_path,
+        project_path,
+        args.iid,
+        args.automated_review_timeout_seconds,
+        require_bugbot=require_bugbot,
     )
     if code != EXIT_PENDING or args.max_wait_seconds == 0 or time.monotonic() >= deadline:
         return _emit_result(
@@ -565,7 +574,11 @@ def _watch_loop(args: argparse.Namespace, project_path: str, checker_path: Path)
                 last_wake_reason = "polling_fallback_switch"
 
         code, result = run_shared_checker(
-            checker_path, project_path, args.iid, args.automated_review_timeout_seconds
+            checker_path,
+            project_path,
+            args.iid,
+            args.automated_review_timeout_seconds,
+            require_bugbot=require_bugbot,
         )
         if code == EXIT_ERROR:
             consecutive_checker_errors += 1
@@ -646,6 +659,16 @@ def main() -> int:
         type=int,
         default=900,
         help="Seconds to allow automatic reviews and then each manual request",
+    )
+    parser.add_argument(
+        "--require-bugbot",
+        action="store_true",
+        help="Require a Cursor Bugbot success commit status on head (default: off; posted Bugbot threads still apply)",
+    )
+    parser.add_argument(
+        "--no-bugbot",
+        action="store_true",
+        help="Deprecated no-op (Bugbot commit status gating is opt-in via --require-bugbot)",
     )
     parser.add_argument(
         "--bot-recheck-seconds",

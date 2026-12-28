@@ -12,8 +12,8 @@ Own one existing MR until it is ready for human review or the draft's checks are
 
 - Require an existing MR, its source branch and its worktree.
   Never create a branch, worktree or second MR for follow-up work.
-- Never merge, deploy, force-push, rebase or rewrite history unless the user explicitly asks.
-  Merge conflicts are reported as a blocker, with the rebase as the proposed next step.
+- Never merge or deploy unless the user explicitly asks.
+  Rebasing the MR's own source branch onto `origin/<target_branch>` and pushing with `--force-with-lease` is allowed to resolve merge conflicts (`rebase_branch`) or satisfy fast-forward rebase requirements.
 - Preserve unrelated changes; stop if the worktree is unexpectedly dirty.
 - Load the repository's `AGENTS.md` and required skills before editing.
 - Committing, pushing fixes, requesting bot reviews on ready MRs, and replying to and resolving threads you fixed need no separate approval.
@@ -40,7 +40,7 @@ python3 ~/.agents/skills/gitlab-mr-watch-and-fix/scripts/mr_readiness_check.py \
 
 | Exit | Verdict | Meaning |
 | --- | --- | --- |
-| 0 | `ready_for_human_review` | Ready MR with green head pipeline, confirmed Qodo and Bugbot reviews of the head, and no outstanding findings or replies for the agent. |
+| 0 | `ready_for_human_review` / `merged` / `closed` | Ready MR with green head pipeline, confirmed Qodo review (and Bugbot when `--require-bugbot` is passed), and no outstanding findings or replies — or MR is already merged/closed (stop watching immediately). |
 | 10 | `action_required` | Do every entry of `actions`, then run the check again. |
 | 20 | `pending` | CI or required review confirmation is still pending (`waiting_on`); run it again. |
 | 30 | `draft_preserved` | Draft checks and existing feedback handled. Report the draft status. |
@@ -52,7 +52,8 @@ What it knows, so you do not re-derive it:
   Right after a push the old pipeline is still `head_pipeline`: that is `pending`, not green.
 - Failed `allow_failure` jobs do not block; they come back in `warnings`.
   Check whether your change caused them (e.g. a new locale key and `detect-shared-locale-drift`), and fix them if so.
-- Qodo completion requires its code-review note to name the exact head SHA in the commit footer. Bugbot completion requires a successful Cursor Bugbot review status on that SHA. Posted Bugbot and Greptile findings go through the thread rule.
+- Qodo completion requires its code-review note to name the exact head SHA in the commit footer. Bugbot commit-status gating is opt-in (`--require-bugbot`) so repos or MRs where Bugbot does not post a status do not stall or trigger `bugbot run` loops. Posted Bugbot and Greptile findings always go through the thread rule regardless.
+- Merged or closed MRs return `merged` / `closed` with exit code `0` immediately so the watcher stops cleanly.
 - The checker allows 15 minutes for automatic reviews on a ready MR. If either review is still unconfirmed, it requests that bot once for the current head and allows another 15 minutes. Missing confirmation after the manual request is a blocker.
 - For a draft, check CI and handle existing feedback. Wait for the user to request marking it ready before requiring bot reviews.
 - Bots are usernames starting with `service_account_`, `group_<n>_bot_` or `project_<n>_bot_`; GitLab's `bot` flag is empty for them.
@@ -71,6 +72,7 @@ What it knows, so you do not re-derive it:
    | `fix_security_gate` | Read the newest Security Gate note and fix what it reports. |
    | `request_qodo_review` | Verify the MR is still ready on the action's `head_sha`, then run `glab api -X POST "projects/$P/merge_requests/$IID/notes" -f body=/agentic_review`. |
    | `request_bugbot_review` | Verify the MR is still ready on the action's `head_sha`, then run `glab api -X POST "projects/$P/merge_requests/$IID/notes" -f 'body=bugbot run'`. |
+   | `rebase_branch` | Fetch `origin/<target_branch>`, rebase the MR branch onto it, resolve conflicts (e.g. regenerate lockfiles), run required local checks, push with `--force-with-lease`, and resume watching. |
    | `report_blocker` | Stop the loop and report the blocker, including any bot whose review could not be verified and the head SHA. |
 
 4. After every push, confirm the remote SHA (`git ls-remote origin <branch>`) and go back to step 2.

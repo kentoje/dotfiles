@@ -236,6 +236,8 @@ def evaluate_mr_readiness(
     snapshot: dict[str, Any],
     now: datetime,
     automated_review_timeout_seconds: int,
+    *,
+    require_bugbot: bool = False,
 ) -> dict[str, Any]:
     """Evaluate CI, bot reviews and feedback for one GitLab MR snapshot.
 
@@ -243,6 +245,32 @@ def evaluate_mr_readiness(
     revision and `head_commit_statuses` is ordered most recent first.
     """
     mr = snapshot["mr"]
+    mr_state = (mr.get("state") or "").lower()
+    if mr_state in {"merged", "closed"}:
+        return {
+            "verdict": mr_state,
+            "mr": {
+                "iid": mr.get("iid"),
+                "web_url": mr.get("web_url"),
+                "state": mr_state,
+                "draft": mr.get("draft"),
+                "head_sha": mr.get("sha"),
+                "source_branch": mr.get("source_branch"),
+                "target_branch": mr.get("target_branch"),
+                "detailed_merge_status": mr.get("detailed_merge_status"),
+            },
+            "pipeline": {"id": None, "sha": None, "status": None, "web_url": None},
+            "pipeline_green": False,
+            "security_gate": None,
+            "automated_reviews": {},
+            "approvals": {"required": 0, "left": 0, "approved_by": []},
+            "actions": [],
+            "waiting_on": [],
+            "awaiting_reviewer": [],
+            "warnings": [],
+            "checked_at": now.isoformat(),
+        }
+
     notes = snapshot["notes"]
     actions: list[dict[str, Any]] = []
     waiting: list[str] = []
@@ -341,10 +369,12 @@ def evaluate_mr_readiness(
         actions.append({"action": "fix_security_gate", "reason": "newest Security Gate note is FAILED"})
 
     if mr.get("has_conflicts"):
+        target_branch = mr.get("target_branch") or "main"
         actions.append(
             {
-                "action": "report_blocker",
-                "reason": "merge conflicts with the target branch: rebasing rewrites history, ask the user first",
+                "action": "rebase_branch",
+                "target_branch": target_branch,
+                "reason": f"merge conflicts with {target_branch}: rebase onto origin/{target_branch}, resolve conflicts, and push with --force-with-lease",
             }
         )
     if mr.get("detailed_merge_status") == "need_rebase":
@@ -362,12 +392,16 @@ def evaluate_mr_readiness(
             ),
             {},
         )
-        for bot, reviewed, command, action in (
+        bot_checks = [
             ("Qodo", qodo_reviewed_head(notes, head_sha),
              AGENTIC_REVIEW_COMMAND_PATTERN, "request_qodo_review"),
-            ("Bugbot", bugbot_status.get("status") == "success",
-             BUGBOT_REVIEW_COMMAND_PATTERN, "request_bugbot_review"),
-        ):
+        ]
+        if require_bugbot:
+            bot_checks.append(
+                ("Bugbot", bugbot_status.get("status") == "success",
+                 BUGBOT_REVIEW_COMMAND_PATTERN, "request_bugbot_review")
+            )
+        for bot, reviewed, command, action in bot_checks:
             state = bot_review_state(
                 reviewed, notes, command, automatic_since, now, automated_review_timeout_seconds
             )
@@ -474,6 +508,8 @@ def fetch_mr_readiness_snapshot(project: str, iid: str) -> dict[str, Any]:
 def exit_code_for_verdict(verdict: str) -> int:
     return {
         "ready_for_human_review": EXIT_READY_FOR_HUMAN_REVIEW,
+        "merged": EXIT_READY_FOR_HUMAN_REVIEW,
+        "closed": EXIT_READY_FOR_HUMAN_REVIEW,
         "action_required": EXIT_ACTION_REQUIRED,
         "pending": EXIT_PENDING,
         "draft_preserved": EXIT_DRAFT_PRESERVED,
@@ -549,6 +585,16 @@ def main() -> int:
     )
     parser.add_argument("--lock-dir", default=str(DEFAULT_LOCK_DIR))
     parser.add_argument("--no-lock", action="store_true", help="Disable per-MR exclusive lock when using --wait")
+    parser.add_argument(
+        "--require-bugbot",
+        action="store_true",
+        help="Require a Cursor Bugbot success commit status on head (default: off; posted Bugbot threads still apply)",
+    )
+    parser.add_argument(
+        "--no-bugbot",
+        action="store_true",
+        help="Deprecated no-op (Bugbot commit status gating is opt-in via --require-bugbot)",
+    )
     args = parser.parse_args()
     if args.interval_seconds <= 0 or args.max_wait_seconds < 0 or args.automated_review_timeout_seconds < 0:
         parser.error("interval must be positive and wait limits non-negative")
@@ -582,7 +628,10 @@ def _run_check_loop(args: argparse.Namespace) -> int:
             continue
 
         result = evaluate_mr_readiness(
-            snapshot, datetime.now(timezone.utc), args.automated_review_timeout_seconds
+            snapshot,
+            datetime.now(timezone.utc),
+            args.automated_review_timeout_seconds,
+            require_bugbot=bool(args.require_bugbot and not args.no_bugbot),
         )
         if not args.wait or result["verdict"] != "pending" or time.monotonic() >= deadline:
             print(json.dumps(result, indent=2))
