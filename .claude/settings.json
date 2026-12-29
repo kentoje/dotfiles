@@ -58,9 +58,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -78,9 +78,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 310,
-            "type": "command"
+            "timeout": 310
           }
         ]
       }
@@ -106,9 +106,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -134,20 +134,11 @@
         ]
       },
       {
-        "matcher": "Bash|WebFetch|Read|Grep|Agent|Task|mcp__plugin_context-mode_context-mode__ctx_execute|mcp__plugin_context-mode_context-mode__ctx_execute_file|mcp__plugin_context-mode_context-mode__ctx_batch_execute",
         "hooks": [
           {
             "type": "command",
-            "command": "node /Users/kento/.claude/plugins/cache/context-mode/context-mode/1.0.52/hooks/pretooluse.mjs"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -165,9 +156,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -185,9 +176,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -213,9 +204,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -241,9 +232,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -252,9 +243,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -263,9 +254,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -274,9 +265,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -285,9 +276,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -296,9 +287,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -307,9 +298,9 @@
       {
         "hooks": [
           {
+            "type": "command",
             "command": "/Users/kento/dotfiles/.config/tuios/scripts/report-interactive-claude-state.sh",
-            "timeout": 5,
-            "type": "command"
+            "timeout": 5
           }
         ]
       }
@@ -329,20 +320,12 @@
     "safety-net@cc-marketplace": false,
     "swift-lsp@claude-plugins-official": true,
     "typescript-lsp@claude-plugins-official": true,
-    "context-mode@context-mode": true,
     "chrome-devtools-mcp@claude-plugins-official": false,
     "oh-my-claudecode@omc": false
   },
-  "extraKnownMarketplaces": {
-    "context-mode": {
-      "source": {
-        "source": "github",
-        "repo": "mksglu/context-mode"
-      }
-    }
-  },
+  "extraKnownMarketplaces": {},
   "alwaysThinkingEnabled": true,
   "effortLevel": "high",
-  "voiceEnabled": true,
-  "skipDangerousModePermissionPrompt": true
+  "skipDangerousModePermissionPrompt": true,
+  "voiceEnabled": true
 }
